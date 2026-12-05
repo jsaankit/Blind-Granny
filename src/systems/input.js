@@ -17,8 +17,10 @@ export class InputController {
   }
   setMode(mode) {
     this.mode = mode === 'mobile' ? 'mobile' : 'desktop';
-    document.getElementById('mobile-controls')?.classList.toggle('active', this.mode === 'mobile');
-    if (this.mode === 'desktop') document.getElementById('mobile-controls')?.classList.remove('active');
+    this._clearHeldInput();
+    const controls = document.getElementById('mobile-controls');
+    controls?.classList.toggle('active', this.mode === 'mobile');
+    controls?.classList.toggle('hidden', this.mode !== 'mobile');
   }
   _bind() {
     window.addEventListener('keydown', e => {

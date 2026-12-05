@@ -27,7 +27,7 @@ function createNoiseTexture(base, dark, seed=1) {
 
 export class MansionWorld {
   constructor(scene) {
-    this.scene=scene; this.colliders=[]; this.interactables=[]; this.rooms=[]; this.hideSpots=[]; this.granny=null; this.grandpa=null; this.grannyWeapon=null; this.traps=[]; this.lights=[]; this.loadedModels=[]; this.doorPanels=new Set(); this.navWalkabilityCache=new Map(); this.colliderBoundsCache=new WeakMap();
+    this.scene=scene; this.colliders=[]; this.interactables=[]; this.rooms=[]; this.hideSpots=[]; this.granny=null; this.grandpa=null; this.grannyWeapon=null; this.traps=[]; this.lights=[]; this.loadedModels=[]; this.furnitureLoading=null; this.furnitureReady=false; this.doorPanels=new Set(); this.navWalkabilityCache=new Map(); this.colliderBoundsCache=new WeakMap();
     this.wallMat=MATERIALS.wall.clone(); this.wallMat.map=createNoiseTexture('#403a35','15,12,10',81); this.wallMat.map.repeat.set(2,2);
     this.floorMat=MATERIALS.floor.clone(); this.floorMat.map=createNoiseTexture('#302925','4,3,2',24); this.floorMat.map.repeat.set(5,5);
     this.woodMat=MATERIALS.wood.clone(); this.woodMat.map=createNoiseTexture('#35231d','4,2,1',37); this.woodMat.map.repeat.set(2,3);
@@ -252,6 +252,70 @@ export class MansionWorld {
       {id:'basement-rattle',name:'Basement Rattle Trap',x:36,z:23,model:'none',damage:17}
     ];
     for(const d of definitions){const mesh=new THREE.Group();const plate=new THREE.Mesh(new THREE.BoxGeometry(1,.12,.9),MATERIALS.rust);plate.position.y=.08;mesh.add(plate);for(let i=0;i<5;i++){const spike=new THREE.Mesh(new THREE.ConeGeometry(.09,.42,5),MATERIALS.metal);spike.position.set(-.4+i*.2,.29,0);mesh.add(spike);}mesh.position.set(d.x,0,d.z);this.scene.add(mesh);const trap={...d,kind:'trap',position:mesh.position,mesh,armed:true,active:true,disarmed:false,modelLoaded:false,progress:0};this.traps.push(trap);this.interactables.push(trap);}
+  }
+  async loadFurniturePack(onProgress=()=>{}) {
+    if (this.furnitureReady) return true;
+    if (this.furnitureLoading) return this.furnitureLoading;
+    this.furnitureLoading = (async () => {
+      try {
+        // The archive is only 1.85 MB. Extract its six small, pre-exported GLBs
+        // in memory instead of asking the player to upload or unpack anything.
+        onProgress(0.08);
+        const response = await fetch(ASSETS.furniturePack, {mode:'cors', credentials:'omit', cache:'force-cache'});
+        if (!response.ok) throw new Error(`Furniture archive HTTP ${response.status}`);
+        const archive = new Uint8Array(await response.arrayBuffer());
+        onProgress(0.42);
+        const {unzipSync} = await import('https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js');
+        const entries = unzipSync(archive);
+        const loader = new GLTFLoader();
+        const props = [
+          ['chair','PSX-Derelict-Furniture-Standard/glb/chair.glb',.92,-5.1,0,5.2,0],
+          ['chair','PSX-Derelict-Furniture-Standard/glb/chair.glb',.92,5.1,0,5.2,Math.PI],
+          ['couch','PSX-Derelict-Furniture-Standard/glb/couch.glb',2.35,7.1,0,-5.7,Math.PI],
+          ['fridge','PSX-Derelict-Furniture-Standard/glb/fridge.glb',1.22,34,0,-5.8,Math.PI/2],
+          ['mattress','PSX-Derelict-Furniture-Standard/glb/mattress.glb',1.9,33.5,0,33.3,0],
+          ['shelf','PSX-Derelict-Furniture-Standard/glb/shelf.glb',1.65,-7.3,0,-34.6,0],
+          ['vase','PSX-Derelict-Furniture-Standard/glb/vase.glb',.48,5.2,0,-31.7,0]
+        ];
+        let loaded = 0;
+        for (const [kind,path,target,x,y,z,rotation] of props) {
+          const bytes = entries[path];
+          if (!bytes) continue;
+          const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+          const gltf = await new Promise((resolve,reject)=>loader.parse(buffer,'',resolve,reject));
+          const model = gltf.scene;
+          const bounds = new THREE.Box3().setFromObject(model);
+          const size = bounds.getSize(new THREE.Vector3());
+          const footprint = Math.max(size.x,size.z,.001);
+          model.scale.multiplyScalar(target/footprint);
+          model.rotation.y = rotation;
+          model.updateMatrixWorld(true);
+          const floorBounds = new THREE.Box3().setFromObject(model);
+          model.position.set(x,y-floorBounds.min.y,z);
+          model.traverse(object=>{
+            if (!object.isMesh) return;
+            object.castShadow=false;
+            object.receiveShadow=false;
+            object.frustumCulled=true;
+            this.colliders.push(object);
+          });
+          this.scene.add(model);
+          this.loadedModels.push(model);
+          loaded++;
+          onProgress(.42 + .58*(loaded/props.length));
+        }
+        if (!loaded) throw new Error('No furniture GLB files were found in the archive');
+        this.furnitureReady=true;
+        onProgress(1);
+        return true;
+      } catch (error) {
+        console.warn('Optional furniture archive unavailable; keeping lightweight mansion furniture.',error);
+        return false;
+      } finally {
+        this.furnitureLoading=null;
+      }
+    })();
+    return await this.furnitureLoading;
   }
   async loadTrapModel(trap){
     if(!trap||trap.modelLoaded||trap.modelLoading||(trap.modelFailures||0)>=2||Date.now()<(trap.modelRetryAt||0))return;

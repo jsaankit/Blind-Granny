@@ -24,7 +24,7 @@ export class HushGame {
     this.player={position:new THREE.Vector3(0,0,6),height:1.66}; this.playerMotion=new PlayerMotion(); this.simAccumulator=0; this.footstepDistance=0; this.playerHidden=false; this.hiddenSpot=null;
     this.crouched=false; this.slowed=0; this.noiseLevel=0; this.lastPlayerNoiseAt=0; this.lastFootstep=0;
     const savedSettings=SaveSystem.settings();
-    this.quality=savedSettings.quality||'standard';
+    this.quality=savedSettings.quality||'low';
     this.sensitivity=Number(savedSettings.sensitivity??90)/100;
     this.userVolume=Number(savedSettings.volume??75)/100;
     this.brightness=Number(savedSettings.brightness??145);
@@ -123,9 +123,15 @@ export class HushGame {
   }
   _configureTraps(){const n=this.difficulty==='practice'?0:Math.min(6,(DIFFICULTY[this.difficulty]?.traps||4)+this.day-1);this.world.traps.forEach((t,i)=>{t.active=i<n;t.armed=t.active;t.disarmed=false;t.triggered=false;t.mesh.visible=t.active;});}
   async _loadRequiredAssets(){
-    this.ui.showLoading('LOADING THE HOUSE...',.2);
-    if(DIFFICULTY[this.difficulty]?.granny){const granny=await this.world.loadGranny(p=>this.ui.showLoading('SHE IS COMING...',.2+p*.65));this.ai.attach(granny);}
-    this.ui.showLoading('READY. DO NOT RUN.',1);await new Promise(r=>setTimeout(r,180));this.ui.hideLoading();
+    this.ui.showLoading('BUILDING THE HOUSE...',.08);
+    await this.world.loadFurniturePack(p=>this.ui.showLoading('UNPACKING REAL FURNITURE...',.08+p*.32));
+    if(DIFFICULTY[this.difficulty]?.granny){
+      const granny=await this.world.loadGranny(p=>this.ui.showLoading('SHE IS COMING...',.42+p*.55));
+      this.ai.attach(granny);
+    }
+    this.ui.showLoading('READY. DO NOT RUN.',1);
+    await new Promise(resolve=>setTimeout(resolve,180));
+    this.ui.hideLoading();
   }
   _animate(){
     requestAnimationFrame(()=>this._animate());
@@ -266,5 +272,27 @@ export class HushGame {
   testAudio(){this.audio.unlock();this.audio.preview();this.ui.toast('SOUND TEST — ADJUST YOUR VOLUME.',1700);}
   returnToMenu(){this.save(false);this.mode='menu';this.running=false;document.exitPointerLock?.();this._disposeScene(this.scene);this.scene=null;this.world=null;this.ai=null;this.ui.showMenu();this._createMenuScene();}
   restart(){SaveSystem.clear();this.mode='menu';this.running=false;this._disposeScene(this.scene);this.scene=null;this.world=null;this.ai=null;this.ui.showMenu();this._createMenuScene();}
-  _disposeScene(scene){if(!scene)return;scene.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){const a=Array.isArray(o.material)?o.material:[o.material];a.forEach(m=>m.dispose());}});}
+  _disposeScene(scene){
+    if(!scene)return;
+    const geometries=new Set(),materials=new Set(),textures=new Set();
+    scene.traverse(object=>{
+      if(object.geometry)geometries.add(object.geometry);
+      if(!object.material)return;
+      const list=Array.isArray(object.material)?object.material:[object.material];
+      for(const material of list){
+        if(!material||materials.has(material))continue;
+        materials.add(material);
+        for(const value of Object.values(material)){
+          if(value?.isTexture)textures.add(value);
+          else if(Array.isArray(value))for(const item of value)if(item?.isTexture)textures.add(item);
+        }
+        if(material.uniforms)for(const uniform of Object.values(material.uniforms))if(uniform?.value?.isTexture)textures.add(uniform.value);
+      }
+    });
+    for(const texture of textures)texture.dispose();
+    for(const material of materials)material.dispose();
+    for(const geometry of geometries)geometry.dispose();
+    this.renderer?.renderLists?.dispose?.();
+    this.renderer?.info?.reset?.();
+  }
 }

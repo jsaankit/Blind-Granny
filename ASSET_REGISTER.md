@@ -26,7 +26,7 @@ The game loads a small selection of individual FBX/GLB files on demand from the 
 | `rusty_dungeon_or_mortsafe_cage.glb` | Ritual cage | Lazy-load URL configured for Day 3 ending; browser import not verified |
 | `trap-granny-nightmare.zip` | Additional trap assets | Archive only; not extracted |
 | `00000000000PSX modular house interior pack.zip` | Mansion environment kit | Archive only; not extracted; procedural blockout currently used |
-| `PSX-Derelict-Furniture-Standard.zip` | Furniture | Archive only; not extracted; procedural furniture currently used |
+| `PSX-Derelict-Furniture-Standard.zip` | Furniture | Browser-side lazy ZIP extraction is implemented; six GLB props (chair, couch, fridge, mattress, shelf, vase) are loaded on game start; target-browser rendering still requires verification |
 | `hand-painted-war-axe.zip` | Granny weapon concept | Archive only; not extracted; procedural weapon currently used |
 | `+-Horror SFX Pack.zip` | Sound effects | Archive only; not extracted; Web Audio procedural SFX currently used |
 | `+37 Sounds for Horror Game - Starter Kit - Vol.1.zip` | Sound effects | Archive only; not extracted; Web Audio procedural SFX currently used |
@@ -35,6 +35,7 @@ The game loads a small selection of individual FBX/GLB files on demand from the 
 ## Runtime memory policy
 - Granny FBX loads only in Easy/Medium/Hard, never in Practice.
 - Granny animation FBX files load sequentially after the main character.
+- The 1.85 MB furniture archive is fetched on game start, then its small GLB props are extracted in memory; it is not copied into the game bundle.
 - Trap GLBs load only when the player approaches a relevant active trap.
 - Grandpa, the carried-player FBX and ritual cage load sequentially only during the Day 3 bad ending.
 - Do not download every ZIP or every animation at game startup.
