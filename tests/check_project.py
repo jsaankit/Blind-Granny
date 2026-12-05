@@ -52,6 +52,7 @@ checks = {
     "Day 3 Grandpa ending": "_badEnding" in game and "loadGrandpa" in game,
     "manual device selection": "setDeviceMode" in game,
     "Ctrl/C crouch and focus-loss input cleanup": "ControlLeft" in (ROOT / "src/systems/input.js").read_text(encoding="utf-8") and "_clearHeldInput" in (ROOT / "src/systems/input.js").read_text(encoding="utf-8"),
+    "touch action pointer capture": "button.setPointerCapture?.(e.pointerId)" in (ROOT / "src/systems/input.js").read_text(encoding="utf-8"),
     "detailed mansion art pass": "_buildArchitecturalDetails" in world and "stained-glass window" in world,
     "lazy-loaded trap models": "loadTrapModel(t)" in game and "trapDistance<18" in game,
     "Granny attack animation binding": "grannyAttack" in (ROOT / "src/systems/assets.js").read_text(encoding="utf-8") and "['attack',ASSETS.grannyAttack]" in world,
