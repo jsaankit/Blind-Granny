@@ -13,14 +13,14 @@ One connected mansion is divided into five named regions. The current 3D layout 
 - Grand Auditorium — stage, seating, rescue flare and lighter route.
 - Underground Tunnels — pumps, valves, traps, cage/ritual area, and flooded-tunnel route.
 
-Connecting corridors are part of the same mansion. Some doors are locked by keys. The current content is a first playable slice and still needs level-art polish and playtesting.
+Connecting corridors are part of the same mansion. Some doors are locked by keys. The current content is a first playable slice. A later art pass adds ceiling beams, stained-glass panes, brass doorway trim, wall sconces, floor runners and decorative pilasters, but the supplied mansion/furniture ZIP packs are still not extracted. It still needs final environment-kit assembly and playtesting.
 
 ## Player loop and controls
 The start flow explicitly asks the player to select Desktop or Mobile. It never automatically chooses a control layout.
 - Desktop: WASD/arrows to move, mouse to look, E to interact, Shift to run, Ctrl/C to crouch, F for flashlight, I/Tab for inventory, Esc to pause.
 - Mobile: on-screen directional pad, drag-look surface, and touch action buttons.
 - First-person camera and procedural hands remain active during normal gameplay.
-- The final bad-ending sequence changes the camera to a cinematic third-person view.
+- The final bad-ending sequence changes the camera to a cinematic third-person view and attempts to load the user's `Being Carried.fbx` player animation. If the asset cannot be loaded, an original procedural body silhouette is used. Grandpa, the carried-player model and ritual cage are loaded one after another to reduce simultaneous network bursts.
 
 ## Three-day survival
 Each survival day is 900 seconds (15 minutes) of active play. The timer stops when the game is paused or the page is hidden. Practice mode has no Granny and no timer. On capture during Days 1–2, held items are dropped at the capture position and the player wakes on the next day. Day 3 capture or time expiry triggers the Grandpa ending. Browser save data is local to that browser profile; it is not cloud-synced.
