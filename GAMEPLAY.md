@@ -25,8 +25,11 @@ The start flow explicitly asks the player to select Desktop or Mobile. It never 
 ## Three-day survival
 Each survival day is 900 seconds (15 minutes) of active play. The timer stops when the game is paused or the page is hidden. Practice mode has no Granny and no timer. On capture during Days 1–2, held items are dropped at the capture position and the player wakes on the next day. Day 3 capture or time expiry triggers the Grandpa ending. Browser save data is local to that browser profile; it is not cloud-synced.
 
+## Movement and collision physics
+The mansion uses a mostly level floor, so the player has a lightweight X/Z capsule-style controller rather than a full rigid-body engine. Movement accelerates and brakes instead of instantly snapping to a fixed speed. Swept sub-steps prevent fast movement from tunnelling through thin walls; axis sliding lets the player continue along a wall after one direction is blocked. The collision shape uses circle-versus-box tests with cached static collider bounds, and gameplay updates advance in bounded 60 Hz simulation steps. Granny uses a smoothed collision-aware glide controller. Slopes, moving rigid bodies, ragdolls and platform-specific feel still require live device playtesting.
+
 ## Blind Granny
-Granny's locomotion is a supernatural glide with a subtle hover; no walk/run clip drives her movement. Her behaviour states include patrol, investigate, search, chase, attack, stunned, and weapon-search. She uses an 8-direction A* route planner against mansion collision geometry, avoids diagonal wall-corner cuts, and replans periodically as a moving sound source changes position. Closed door panels are treated as passable route links; when she reaches a door, she opens it before continuing. Sound range is attenuated by blocking geometry. Repeated decoys become less effective for a short memory window. Her hearing, movement and search pressure scale with difficulty and day. A short attack wind-up is used to leave an escape opportunity, but AI balance still requires real playtesting.
+Granny's locomotion is a supernatural glide with a subtle hover; no walk/run clip drives her movement. Her behaviour states include patrol, investigate, search, chase, attack, stunned, and weapon-search. She uses an 8-direction A* route planner against mansion collision geometry, avoids diagonal wall-corner cuts, and replans periodically as a moving sound source changes position. Her glide eases into speed and uses swept collision/slide movement to prevent route-following from clipping through walls. Closed door panels are treated as passable route links; when she reaches a door, she opens it before continuing. Sound range is attenuated by blocking geometry. Repeated decoys become less effective for a short memory window. Her hearing, movement and search pressure scale with difficulty and day. A short attack wind-up is used to leave an escape opportunity, but AI balance still requires real playtesting.
 
 When a knockout device succeeds, Granny remains stunned for its configured period. A player may remove her weapon during the stun. If she wakes without it, she searches for it and cannot attack until it is recovered. A minimum recovery delay is applied.
 
@@ -44,7 +47,7 @@ Exit requirements:
 - Flooded Tunnel — drained flood gate.
 
 ## Traps and sound distractions
-Four primary trap archetypes are represented, with additional placements in the mansion. Traps cause damage, noise and temporary movement slowdown; the player can disarm nearby traps. Environment decoys include a loose bottle, hanging bell, old radio, and loose metal pipe. The AI records repeated decoy use and reduces its reaction to identical repeated patterns.
+Four primary trap archetypes are represented, with additional placements in the mansion. Traps cause damage, noise and temporary movement slowdown; the player can disarm nearby traps. Disarming requires the player to remain still; movement cancels the attempt. Optional 3D trap models use bounded retries so a failed download does not trigger a network request every frame. Environment decoys include a loose bottle, hanging bell, old radio, and loose metal pipe. The AI records repeated decoy use and reduces its reaction to identical repeated patterns.
 
 ## Knockout devices
 - Sonic Overload — 90 seconds.

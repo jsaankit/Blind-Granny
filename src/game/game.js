@@ -4,6 +4,7 @@ import { GrannyAI } from './grannyAI.js';
 import { HorrorAudio } from '../systems/audio.js';
 import { InputController } from '../systems/input.js';
 import { SaveSystem } from '../systems/save.js';
+import { PlayerMotion } from './physics.js';
 
 const DAY_LENGTH = 900;
 const ITEM_NAMES = {
@@ -20,7 +21,7 @@ export class HushGame {
     this.mode='menu'; this.running=false; this.controlMode='desktop'; this.difficulty='medium';
     this.day=1; this.remaining=DAY_LENGTH; this.health=100; this.inventory=[]; this.collectedItems=[];
     this.droppedItems=[]; this.flags={librarySolved:false,tunnelDrained:false,frequencySolved:false,powerRestored:false};
-    this.player={position:new THREE.Vector3(0,0,6),height:1.66}; this.playerHidden=false; this.hiddenSpot=null;
+    this.player={position:new THREE.Vector3(0,0,6),height:1.66}; this.playerMotion=new PlayerMotion(); this.simAccumulator=0; this.footstepDistance=0; this.playerHidden=false; this.hiddenSpot=null;
     this.crouched=false; this.slowed=0; this.noiseLevel=0; this.lastPlayerNoiseAt=0; this.lastFootstep=0;
     this.quality=SaveSystem.settings().quality||'standard'; this.sensitivity=Number(SaveSystem.settings().sensitivity||90)/100;
     this.userVolume=Number(SaveSystem.settings().volume??75)/100; this.input.sensitivity=this.sensitivity; this.audio.setVolume(this.userVolume);
@@ -74,7 +75,7 @@ export class HushGame {
     for(const door of this.world.interactables.filter(o=>o.kind==='door'))if((savedWorld.openDoors||[]).includes(door.id))door.openDoor();
     for(const trap of this.world.traps)if((savedWorld.spentTraps||[]).includes(trap.id)){trap.armed=false;trap.active=true;trap.mesh.visible=true;}
     for(const device of this.world.interactables.filter(o=>o.kind==='device'))if((savedWorld.usedDevices||[]).includes(device.id)){device.used=true;if(device.lamp)device.lamp.visible=false;}
-    this.player.position.set(data.player?.x??0,0,data.player?.z??6);
+    this.player.position.set(data.player?.x??0,0,data.player?.z??6);this.playerMotion.reset();this.footstepDistance=0;
     for(const d of this.droppedItems){if(d.id==='granny_weapon'){this.world.grannyWeapon.position.set(d.x,0,d.z);this.world.grannyWeapon.mesh.visible=true;this.world.grannyWeapon.active=true;this.ai?.returnWeapon(this.world.grannyWeapon.position);}else this.world._addItem(d.id,d.name,d.description,d.x,0,d.z);}
     this.mode='playing';this.running=true;this.ui.showHUD();this.ui.setInventory(this.inventory,ITEM_NAMES);this.ui.setDay(this.day,this.remaining);if(this.difficulty==='practice')this.ui.setTimer(Infinity);this._updateObjective();this.ui.toast('You are back where the silence ended.',2500);
   }
@@ -82,7 +83,7 @@ export class HushGame {
     if(this.menuScene){this._disposeScene(this.menuScene);this.menuScene=null;}this.scene=new THREE.Scene();this.scene.background=new THREE.Color(0x080707);this.scene.fog=new THREE.FogExp2(0x0a0807,.018);
     this.camera=new THREE.PerspectiveCamera(76,window.innerWidth/window.innerHeight,.08,115);this.camera.rotation.order='YXZ';this.camera.position.set(0,1.66,6);this.scene.add(this.camera);
     this.scene.add(new THREE.HemisphereLight(0x65727a,0x080606,.3));const moon=new THREE.DirectionalLight(0x859099,.34);moon.position.set(-18,22,12);moon.castShadow=true;this.scene.add(moon);this.scene.add(new THREE.AmbientLight(0x2c2825,.48));
-    this.world=new MansionWorld(this.scene);this.ai=new GrannyAI(this.world,this.audio,msg=>this.ui.toast(msg,2400));this.player.position.set(0,0,6);this.input.yaw=0;this.input.pitch=0;this.camera.position.set(0,1.66,6);
+    this.world=new MansionWorld(this.scene);this.ai=new GrannyAI(this.world,this.audio,msg=>this.ui.toast(msg,2400));this.player.position.set(0,0,6);this.playerMotion.reset();this.footstepDistance=0;this.input.yaw=0;this.input.pitch=0;this.camera.position.set(0,1.66,6);
     const light=new THREE.SpotLight(0xd6dce1,4.1,25,Math.PI/7,.52,1.4);light.target.position.set(0,0,-5);this.camera.add(light,light.target);this.flashlight=light;this.flashlightOn=true;
     this._createHands();this._configureTraps();this.world.worldFlags=this.flags;
     for(const route of this.world.interactables.filter(o=>o.kind==='route'))route.canEscape=()=>this._canEscape(route.id);
@@ -100,9 +101,16 @@ export class HushGame {
     this.ui.showLoading('READY. DO NOT RUN.',1);await new Promise(r=>setTimeout(r,180));this.ui.hideLoading();
   }
   _animate(){
-    requestAnimationFrame(()=>this._animate());const dt=Math.min(this.clock.getDelta(),.05);this.elapsed+=dt;
-    if(this.mode==='menu'&&this.menuScene){this.menuTime+=dt;this.menuCamera.position.x=Math.sin(this.menuTime*.12)*.5;this.menuCamera.position.y=4.4+Math.sin(this.menuTime*.25)*.08;this.menuCamera.lookAt(.15*Math.sin(this.menuTime*.08),3.5,-10);this.menuDust.rotation.y+=dt*.003;this.menuLights.forEach((l,i)=>{l.intensity=(i===0?1.6:1.1)+Math.sin(this.menuTime*(4+i))*0.1+(Math.random()<.012?-.7:0);});if(this.menuShadow&&this.menuTime>this.figureAt){this.menuShadow.visible=false;this.figureBack=this.menuTime+.6;this.figureAt=this.menuTime+13+Math.random()*14;}if(this.menuShadow&&!this.menuShadow.visible&&this.menuTime>this.figureBack)this.menuShadow.visible=true;this.menuCloak.rotation.z=Math.sin(this.menuTime*.65)*.035;if(this.audio.started&&this.menuTime>this.nextCane){Math.random()<.5?this.audio.caneTap():this.audio.whisper();this.nextCane=this.menuTime+14+Math.random()*12;}this.renderer.render(this.menuScene,this.menuCamera);return;}
-    if(this.scene&&this.camera){if(this.mode==='playing'&&this.running&&!document.hidden)this._update(dt);this.world?.animate(dt,this.elapsed);this.renderer.render(this.scene,this.camera);}
+    requestAnimationFrame(()=>this._animate());
+    const frameDt=Math.min(this.clock.getDelta(),.1);this.elapsed+=frameDt;
+    if(this.mode==='menu'&&this.menuScene){this.menuTime+=frameDt;this.menuCamera.position.x=Math.sin(this.menuTime*.12)*.5;this.menuCamera.position.y=4.4+Math.sin(this.menuTime*.25)*.08;this.menuCamera.lookAt(.15*Math.sin(this.menuTime*.08),3.5,-10);this.menuDust.rotation.y+=frameDt*.003;this.menuLights.forEach((l,i)=>{l.intensity=(i===0?1.6:1.1)+Math.sin(this.menuTime*(4+i))*0.1+(Math.random()<.012?-.7:0);});if(this.menuShadow&&this.menuTime>this.figureAt){this.menuShadow.visible=false;this.figureBack=this.menuTime+.6;this.figureAt=this.menuTime+13+Math.random()*14;}if(this.menuShadow&&!this.menuShadow.visible&&this.menuTime>this.figureBack)this.menuShadow.visible=true;this.menuCloak.rotation.z=Math.sin(this.menuTime*.65)*.035;if(this.audio.started&&this.menuTime>this.nextCane){Math.random()<.5?this.audio.caneTap():this.audio.whisper();this.nextCane=this.menuTime+14+Math.random()*12;}this.renderer.render(this.menuScene,this.menuCamera);return;}
+    if(this.scene&&this.camera){
+      if(this.mode==='playing'&&this.running&&!document.hidden){
+        const fixedStep=1/60;this.simAccumulator=Math.min(this.simAccumulator+frameDt,fixedStep*5);
+        let steps=0;while(this.simAccumulator>=fixedStep&&steps<5&&this.mode==='playing'&&this.running){this._update(fixedStep);this.simAccumulator-=fixedStep;steps++;}
+      }else this.simAccumulator=0;
+      this.world?.animate(frameDt,this.elapsed);this.renderer.render(this.scene,this.camera);
+    }
   }
   _update(dt){
     if(this.difficulty!=='practice'){if(this.remaining>0)this.remaining=Math.max(0,this.remaining-dt);this.ui.setTimer(this.remaining);if(this.remaining<=0){this._endDay();return;}}else this.ui.setTimer(Infinity);
@@ -112,17 +120,37 @@ export class HushGame {
   }
   _updatePlayer(dt){
     if(this.puzzle){if(this.input.consume('pause'))this._closePuzzle();return;}
-    const move=this.input.movement();this.playerMoving=move.moving;
-    const running=this.input.actions.run&&!this.crouched;const speed=(this.crouched?1.3:running?4.2:2.45)*(this.slowed>0?.55:1);this.slowed=Math.max(0,this.slowed-dt);
+    const move=this.input.movement(),running=this.input.actions.run&&!this.crouched;
+    if(this.disarming&&move.moving){this.disarming=null;this.ui.toast('YOU RELEASE THE TRAP. MOVING WILL INTERRUPT THE DISARM.',1400);}
+    const speed=this.disarming?0:(this.crouched?1.25:running?4.2:2.45)*(this.slowed>0?.55:1);
+    this.slowed=Math.max(0,this.slowed-dt);
     if(this.input.consume('crouch')){this.crouched=!this.crouched;this.ui.toast(this.crouched?'YOU LOWER YOUR BREATH.':'YOU STAND UP.',1100);}
     if(this.input.consume('flashlight')){this.flashlightOn=!this.flashlightOn;this.flashlight.visible=this.flashlightOn;this.ui.setFlashlight(this.flashlightOn);this._makeNoise(this.player.position.clone(),2,'switch');}
     if(this.input.consume('inventory'))this.ui.toggleInventory();
     if(this.input.consume('pause')){if(!document.getElementById('inventory-panel').classList.contains('hidden'))this.ui.toggleInventory(false);else this.pause();}
     if(this.input.consume('interact')){if(this.playerHidden)this.leaveHide();else this._interact();}
-    if(this.playerHidden){this.camera.position.set(this.player.position.x,1.2,this.player.position.z);return;}
-    if(move.moving){const f=new THREE.Vector3(-Math.sin(this.input.yaw),0,-Math.cos(this.input.yaw)),r=new THREE.Vector3(Math.cos(this.input.yaw),0,-Math.sin(this.input.yaw));const dir=f.multiplyScalar(move.forward).add(r.multiplyScalar(move.strafe)).normalize();const nx=this.player.position.x+dir.x*speed*dt,nz=this.player.position.z+dir.z*speed*dt;let moved=false;if(this.world.canMove(nx,this.player.position.z)){this.player.position.x=nx;moved=true;}if(this.world.canMove(this.player.position.x,nz)){this.player.position.z=nz;moved=true;}if(moved){this.lastFootstep-=dt;if(this.lastFootstep<=0){this.lastFootstep=running?.29:this.crouched?.85:.52;const radius=this.crouched?3.8:running?22:10;this._makeNoise(this.player.position.clone(),radius,'footstep');const zone=this.world.getZone(this.player.position.x,this.player.position.z);this.audio.footstep(zone.includes('TUNNEL')?'stone':'wood',running);}}}
-    this.camera.position.set(this.player.position.x,this.crouched?1.05:1.66,this.player.position.z);this.camera.rotation.order='YXZ';this.camera.rotation.y=this.input.yaw;this.camera.rotation.x=this.input.pitch;
+    if(this.playerHidden){this.playerMotion.reset();this.camera.position.set(this.player.position.x,1.2,this.player.position.z);return;}
+    const forward=new THREE.Vector3(-Math.sin(this.input.yaw),0,-Math.cos(this.input.yaw));
+    const right=new THREE.Vector3(Math.cos(this.input.yaw),0,-Math.sin(this.input.yaw));
+    const direction=forward.multiplyScalar(move.forward).add(right.multiplyScalar(move.strafe));
+    const result=this.playerMotion.update(dt,{x:direction.x,z:direction.z},speed,this.player.position,
+      (x,z,radius,height)=>this.world.canMove(x,z,radius,height),this.crouched?1.12:1.72);
+    this.playerMoving=result.moving;
+    if(result.distance>0.001){
+      this.footstepDistance+=result.distance;
+      const threshold=running?1.18:this.crouched?.92:.72;
+      if(this.footstepDistance>=threshold){
+        this.footstepDistance-=threshold;
+        const radius=this.crouched?3.8:running?22:10;
+        this._makeNoise(this.player.position.clone(),radius,'footstep');
+        const zone=this.world.getZone(this.player.position.x,this.player.position.z);
+        this.audio.footstep(zone.includes('TUNNEL')?'stone':'wood',running);
+      }
+    }
+    this.camera.position.set(this.player.position.x,this.crouched?1.05:1.66,this.player.position.z);
+    this.camera.rotation.order='YXZ';this.camera.rotation.y=this.input.yaw;this.camera.rotation.x=this.input.pitch;
   }
+
   _updateInteractions(){if(this.playerHidden){this.nearby=null;this.ui.setInteraction('[E / USE] LEAVE HIDING PLACE');return;}this.nearby=this.world.getInteractable(this.player.position.clone().add(new THREE.Vector3(0,1,0)),this.input.yaw);const o=this.nearby;this.ui.setInteraction(o?'[E] '+(o.kind==='item'?'PICK UP '+o.name:o.kind==='hide'?'HIDE IN '+o.name:o.kind==='trap'?'DISARM '+o.name:o.kind==='decoy'?'TRIGGER '+o.name:o.name):'');}
   _interact(){
     const o=this.nearby;if(!o){this._makeNoise(this.player.position.clone(),2,'small');return;}
@@ -136,7 +164,7 @@ export class HushGame {
     if(o.kind==='puzzle'){this._openPuzzle(o);return;}
     if(o.id==='granny_weapon'){if(this.inventory.length>=5){this.ui.toast('YOUR POCKETS ARE FULL.',1400);return;}const canTakeWhileStunned=this.ai?.state==='stunned'&&!this.ai.weaponRemoved;const canRecoverDroppedWeapon=Boolean(this.ai?.weaponRemoved);if(!canTakeWhileStunned&&!canRecoverDroppedWeapon){this.ui.toast('SHE IS STILL HOLDING HER WEAPON.',1400);return;}if(canTakeWhileStunned&&!this.ai.removeWeapon())return;if(this.ai){this.ai.weaponRemoved=true;this.ai.weaponCarried=true;}this.inventory.push('granny_weapon');o.mesh.visible=false;o.active=false;this.ui.setInventory(this.inventory,ITEM_NAMES);this.ui.toast('YOU HAVE HER WEAPON. KEEP IT OUT OF HER REACH.',1800);return;}
   }
-  _device(o){if(o.used||!this.inventory.includes(o.requiredItem)||!this.ai?.enabled){this.ui.toast('THE DEVICE IS NOT READY.',1500);return;}if(this.ai.model.position.distanceTo(this.player.position)>19){this.ui.toast('SHE IS TOO FAR AWAY. MAKE A SOUND.',1500);return;}o.used=true;this.ai.stun(o.duration);this.world.grannyWeapon.position.copy(this.ai.model.position);this.world.grannyWeapon.mesh.visible=true;this.world.grannyWeapon.active=true;this._makeNoise(this.player.position.clone(),28,'machine');}
+  _device(o){if(o.used||!this.inventory.includes(o.requiredItem)||!this.ai?.enabled||!this.ai.model){this.ui.toast('THE DEVICE IS NOT READY.',1500);return;}if(this.ai.weaponRemoved){this.ui.toast('SHE IS ALREADY WITHOUT HER WEAPON. SAVE THE DEVICE.',1700);return;}if(this.ai.model.position.distanceTo(this.player.position)>19){this.ui.toast('SHE IS TOO FAR AWAY. MAKE A SOUND.',1500);return;}o.used=true;if(o.lamp)o.lamp.visible=false;this.ai.stun(o.duration);this.world.grannyWeapon.position.copy(this.ai.model.position);this.world.grannyWeapon.mesh.visible=true;this.world.grannyWeapon.active=true;this._makeNoise(this.player.position.clone(),28,'machine');}
   _openPuzzle(o){
     const defs={sound:{title:'THE FREQUENCY LOCK',eyebrow:'SOUND LABORATORY',copy:'Repeat the signal: LOW, HIGH, MID.',pattern:[1,3,2],keys:['LOW','MID','HIGH','SIGNAL'],flag:'frequencySolved'},cipher:{title:"THE LISTENER'S INDEX",eyebrow:'FORGOTTEN LIBRARY',copy:'Repeat the page marks: III, I, IV.',pattern:[3,1,4],keys:['I','II','III','IV'],flag:'librarySolved'},pump:{title:'THE FLOOD GATE',eyebrow:'UNDERGROUND TUNNELS',copy:'Turn the valves: II, I, III.',pattern:[2,1,3],keys:['I','II','III','IV'],flag:'tunnelDrained'}}[o.puzzleType];
     if(!defs){this.ui.toast('NOTHING ELSE MOVES HERE.',1200);return;}if(defs.flag==='librarySolved'&&!this.inventory.includes('cipher')||defs.flag==='tunnelDrained'&&!this.inventory.includes('valve_wheel')||defs.flag==='frequencySolved'&&(!this.inventory.includes('fuse')||!this.inventory.includes('copper_wire'))){this.ui.toast('YOU ARE MISSING A REQUIRED ITEM.',1600);return;}
@@ -153,14 +181,14 @@ export class HushGame {
   _canEscape(id){if(id==='main-gate')return this.inventory.includes('gate_key');if(id==='freight-elevator')return this.inventory.includes('fuse')&&this.inventory.includes('elevator_crank')&&this.flags.powerRestored;if(id==='rooftop')return this.inventory.includes('flare')&&this.inventory.includes('lighter');if(id==='secret-passage')return this.flags.librarySolved;return this.flags.tunnelDrained;}
   _escape(o){this.mode='ending';this.running=false;this.audio.sting();this.ui.showEnding(true,o.name,'You escaped the mansion. The house has lost your voice — for now.');SaveSystem.clear();}
   _routeHint(){return 'You are missing an item or a puzzle clue for this exit.';}
-  enterHide(spot){this.playerHidden=true;this.hiddenSpot=spot;this.player.position.set(spot.position.x,0,spot.position.z);this.ui.toast('HIDDEN. HOLD YOUR BREATH.',1300);this._makeNoise(this.player.position.clone(),1,'small');}
-  leaveHide(){this.playerHidden=false;this.hiddenSpot=null;this.ui.toast('YOU LEAVE YOUR HIDING PLACE.',1200);this._makeNoise(this.player.position.clone(),4,'footstep');}
+  enterHide(spot){this.playerHidden=true;this.hiddenSpot=spot;this.player.position.set(spot.position.x,0,spot.position.z);this.playerMotion.reset();this.footstepDistance=0;this.ui.toast('HIDDEN. HOLD YOUR BREATH.',1300);this._makeNoise(this.player.position.clone(),1,'small');}
+  leaveHide(){this.playerHidden=false;this.hiddenSpot=null;this.playerMotion.reset();this.footstepDistance=0;this.ui.toast('YOU LEAVE YOUR HIDING PLACE.',1200);this._makeNoise(this.player.position.clone(),4,'footstep');}
   onFoundHidden(){if(!this.playerHidden)return;this.playerHidden=false;this.hiddenSpot=null;this.onCaught(this.player.position.clone());}
   _updateObjective(){let text='Explore the mansion. Find one of the five ways out.';if(this.inventory.includes('gate_key'))text='The Iron Gate Key may open the main gate.';else if(!this.flags.librarySolved)text='Search the mansion. The forgotten library hides a way out.';else text='The secret passage is open. Find the exit marker.';if(this.flags.powerRestored)text='The sound machine has power. Find the freight elevator.';this.ui.setObjective(text);}
   _updateGrannyWeapon(){if(this.ai?.model&&this.world?.grannyWeapon){this.world.grannyWeapon.position.copy(this.ai.model.position);}}
   onCaught(position,fromTimer=false){
     if(this.mode!=='playing')return;if(fromTimer){this.playerHidden=false;this.hiddenSpot=null;}this.puzzle=null;this.ui.hidePuzzle();this.audio.caught();this._dropInventory(position);if(this.day>=3){this._badEnding();return;}
-    const droppedWeapon=[...this.droppedItems].reverse().find(d=>d.id==='granny_weapon');this.day++;this.remaining=DAY_LENGTH;this.health=100;this.playerHidden=false;this.player.position.set(0,0,6);this.crouched=false;this._configureTraps();if(this.ai?.model){this.ai.model.position.set(3,0,31);this.ai.target=null;this.ai.lastHeard=null;this.ai.lastHeardWasPlayer=false;this.ai.weaponRemoved=Boolean(droppedWeapon);this.ai.weaponCarried=false;this.ai.state=droppedWeapon?'weaponSearch':'patrol';if(droppedWeapon){this.ai.weaponPosition.set(droppedWeapon.x,0,droppedWeapon.z);this.ai.weaponSearchElapsed=0;this.ai.weaponSearchMinimum=12+Math.random()*4;this.ai._setAnimation('yell');}else this.ai._setAnimation('idle');this.ai.enabled=this.difficulty!=='practice';}
+    const droppedWeapon=[...this.droppedItems].reverse().find(d=>d.id==='granny_weapon');this.day++;this.remaining=DAY_LENGTH;this.health=100;this.playerHidden=false;this.player.position.set(0,0,6);this.playerMotion.reset();this.footstepDistance=0;this.crouched=false;this._configureTraps();if(this.ai?.model){this.ai.model.position.set(3,0,31);this.ai.target=null;this.ai.lastHeard=null;this.ai.lastHeardWasPlayer=false;this.ai.weaponRemoved=Boolean(droppedWeapon);this.ai.weaponCarried=false;this.ai.state=droppedWeapon?'weaponSearch':'patrol';if(droppedWeapon){this.ai.weaponPosition.set(droppedWeapon.x,0,droppedWeapon.z);this.ai.weaponSearchElapsed=0;this.ai.weaponSearchMinimum=12+Math.random()*4;this.ai._setAnimation('yell');}else this.ai._setAnimation('idle');this.ai.enabled=this.difficulty!=='practice';}
     this.ui.setDay(this.day,this.remaining);this.ui.setInventory(this.inventory,ITEM_NAMES);this.ui.toast('YOU WOKE UP AGAIN. YOUR ITEMS ARE STILL HERE.',2600);this.save(false);
   }
   _endDay(){if(this.day>=3){this._dropInventory(this.player.position.clone());this._badEnding();}else this.onCaught(this.player.position.clone(),true);}

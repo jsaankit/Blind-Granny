@@ -2,9 +2,10 @@
   "name": "blind-granny",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "description": "HUSH — THE LISTENER, a first-person 3D sound-survival horror browser game.",
   "scripts": {
-    "check": "python3 tests/check_project.py && node tests/input_controller.mjs && node tests/pathfinding.mjs && python3 tests/serve_smoke.py",
+    "check": "python3 tests/check_project.py && node tests/input_controller.mjs && node tests/pathfinding.mjs && node tests/physics.mjs && python3 tests/serve_smoke.py",
     "serve": "python3 -m http.server 4173"
   }
 }

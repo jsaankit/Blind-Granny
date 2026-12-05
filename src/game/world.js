@@ -27,7 +27,7 @@ function createNoiseTexture(base, dark, seed=1) {
 
 export class MansionWorld {
   constructor(scene) {
-    this.scene=scene; this.colliders=[]; this.interactables=[]; this.rooms=[]; this.hideSpots=[]; this.granny=null; this.grandpa=null; this.grannyWeapon=null; this.traps=[]; this.lights=[]; this.loadedModels=[]; this.doorPanels=new Set(); this.navWalkabilityCache=new Map();
+    this.scene=scene; this.colliders=[]; this.interactables=[]; this.rooms=[]; this.hideSpots=[]; this.granny=null; this.grandpa=null; this.grannyWeapon=null; this.traps=[]; this.lights=[]; this.loadedModels=[]; this.doorPanels=new Set(); this.navWalkabilityCache=new Map(); this.colliderBoundsCache=new WeakMap();
     this.wallMat=MATERIALS.wall.clone(); this.wallMat.map=createNoiseTexture('#403a35','15,12,10',81); this.wallMat.map.repeat.set(2,2);
     this.floorMat=MATERIALS.floor.clone(); this.floorMat.map=createNoiseTexture('#302925','4,3,2',24); this.floorMat.map.repeat.set(5,5);
     this.woodMat=MATERIALS.wood.clone(); this.woodMat.map=createNoiseTexture('#35231d','4,2,1',37); this.woodMat.map.repeat.set(2,3);
@@ -254,10 +254,12 @@ export class MansionWorld {
     for(const d of definitions){const mesh=new THREE.Group();const plate=new THREE.Mesh(new THREE.BoxGeometry(1,.12,.9),MATERIALS.rust);plate.position.y=.08;mesh.add(plate);for(let i=0;i<5;i++){const spike=new THREE.Mesh(new THREE.ConeGeometry(.09,.42,5),MATERIALS.metal);spike.position.set(-.4+i*.2,.29,0);mesh.add(spike);}mesh.position.set(d.x,0,d.z);this.scene.add(mesh);const trap={...d,kind:'trap',position:mesh.position,mesh,armed:true,active:true,disarmed:false,modelLoaded:false,progress:0};this.traps.push(trap);this.interactables.push(trap);}
   }
   async loadTrapModel(trap){
-    if(!trap||trap.modelLoaded||trap.modelLoading)return;
+    if(!trap||trap.modelLoaded||trap.modelLoading||(trap.modelFailures||0)>=2||Date.now()<(trap.modelRetryAt||0))return;
     const url=trap.model==='bear'?ASSETS.bearTrap:trap.model==='spike'?ASSETS.spikeTrap:null;if(!url)return;
     trap.modelLoading=true;const loader=new GLTFLoader();
-    try{const gltf=await loader.loadAsync(url);const model=gltf.scene;model.scale.setScalar(trap.model==='spike' ? .5 : .55);model.position.set(0,.03,0);model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});trap.mesh.clear();trap.mesh.add(model);trap.modelLoaded=true;}catch(error){console.warn(`Optional trap model failed: ${trap.id}`,error);}finally{trap.modelLoading=false;}
+    try{const gltf=await loader.loadAsync(url),model=gltf.scene;model.scale.setScalar(trap.model==='spike' ? 0.5 : 0.55);model.position.set(0,.03,0);model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});for(const child of trap.mesh.children)if(child.geometry)child.geometry.dispose();trap.mesh.clear();trap.mesh.add(model);trap.modelLoaded=true;trap.modelFailures=0;}
+    catch(error){trap.modelFailures=(trap.modelFailures||0)+1;trap.modelRetryAt=Date.now()+12000;console.warn(`Optional trap model failed (${trap.modelFailures}/2): ${trap.id}`,error);}
+    finally{trap.modelLoading=false;}
   }
   async loadGranny(onProgress){
     const loader=new FBXLoader();
@@ -343,22 +345,41 @@ export class MansionWorld {
       this.scene.add(body);this.carriedPlayer=body;return body;
     }
   }
-  getInteractable(playerPos,yaw){let best=null,bestScore=Infinity;const dir=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));for(const o of this.interactables){if(o.active===false||o.mesh?.visible===false)continue;const p=o.position.clone();p.y=playerPos.y;const delta=p.clone().sub(playerPos);const distance=delta.length();if(distance>2.65)continue;const dot=dir.dot(delta.normalize());if(dot<.25)continue;const score=distance+(1-dot)*1.3;if(score<bestScore){best=o;bestScore=score;}}return best;}
-  canMove(x,z,radius=.34){const candidate=new THREE.Box3(new THREE.Vector3(x-radius,.05,z-radius),new THREE.Vector3(x+radius,1.75,z+radius));for(const mesh of this.colliders){if(!mesh.visible)continue;const box=new THREE.Box3().setFromObject(mesh);if(box.max.y<0.12||box.min.y>1.82)continue;if(candidate.intersectsBox(box))return false;}return true;}
-  canMoveForAI(x,z,radius=.34){
-    const cacheKey=`${x.toFixed(2)}:${z.toFixed(2)}:${radius.toFixed(2)}`;
-    if(this.navWalkabilityCache.has(cacheKey))return this.navWalkabilityCache.get(cacheKey);
-    const candidate=new THREE.Box3(new THREE.Vector3(x-radius,.05,z-radius),new THREE.Vector3(x+radius,1.75,z+radius));
-    let blocked=false;
-    for(const mesh of this.colliders){
-      if(this.doorPanels.has(mesh)||!mesh.visible)continue;
-      const box=new THREE.Box3().setFromObject(mesh);
-      if(box.max.y<0.12||box.min.y>1.82)continue;
-      if(candidate.intersectsBox(box)){blocked=true;break;}
-    }
-    const clear=!blocked;this.navWalkabilityCache.set(cacheKey,clear);return clear;
+  _colliderBounds(mesh){
+    let box=this.colliderBoundsCache.get(mesh);if(box)return box;
+    mesh.updateWorldMatrix(true,false);box=new THREE.Box3().setFromObject(mesh);this.colliderBoundsCache.set(mesh,box);return box;
   }
-  wallOcclusion(from,to){const dir=to.clone().sub(from),distance=dir.length();dir.normalize();const ray=new THREE.Raycaster(from,dir,0,distance);const hits=ray.intersectObjects(this.colliders,false);return hits.length>0;}
+  _blockedByCollider(x,z,radius,height,ignoreDoors=false){
+    for(const mesh of this.colliders){
+      if(!mesh.visible||(ignoreDoors&&this.doorPanels.has(mesh)))continue;
+      const box=this._colliderBounds(mesh);if(box.max.y<.12||box.min.y>height+.04)continue;
+      const nearestX=Math.max(box.min.x,Math.min(x,box.max.x)),nearestZ=Math.max(box.min.z,Math.min(z,box.max.z));
+      const dx=x-nearestX,dz=z-nearestZ;if(dx*dx+dz*dz<radius*radius)return true;
+    }
+    return false;
+  }
+  getInteractable(playerPos,yaw){
+    let best=null,bestScore=Infinity;const dir=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));
+    for(const o of this.interactables){
+      if(o.active===false||o.mesh?.visible===false)continue;
+      const p=o.position.clone();p.y=playerPos.y;const delta=p.clone().sub(playerPos),distance=delta.length();
+      if(distance>2.65||distance<.001)continue;
+      const dot=dir.dot(delta.clone().normalize());if(dot<.25)continue;
+      const score=distance+(1-dot)*1.3;if(score>=bestScore)continue;
+      if(this.wallOcclusion(playerPos.clone(),p,o.mesh))continue;
+      best=o;bestScore=score;
+    }
+    return best;
+  }
+  canMove(x,z,radius=.34,height=1.72){return !this._blockedByCollider(x,z,radius,height,false);}
+  canMoveForAI(x,z,radius=.34){
+    const cacheKey=`${Math.round(x*100)}:${Math.round(z*100)}:${Math.round(radius*100)}`;
+    if(this.navWalkabilityCache.has(cacheKey))return this.navWalkabilityCache.get(cacheKey);
+    const clear=!this._blockedByCollider(x,z,radius,1.8,true);this.navWalkabilityCache.set(cacheKey,clear);
+    if(this.navWalkabilityCache.size>18000)this.navWalkabilityCache.clear();
+    return clear;
+  }
+  wallOcclusion(from,to,ignoreMesh=null){const dir=to.clone().sub(from),distance=dir.length();dir.normalize();const ray=new THREE.Raycaster(from,dir,0,distance);const blockers=ignoreMesh?this.colliders.filter(mesh=>mesh!==ignoreMesh):this.colliders;const hits=ray.intersectObjects(blockers,false);return hits.length>0;}
   getZone(x,z){let best='MAIN MANSION',min=Infinity;for(const r of this.rooms){const d=Math.hypot(x-r.x,z-r.z);if(Math.abs(x-r.x)<r.w/2+3&&Math.abs(z-r.z)<r.d/2+3&&d<min){best=r.label;min=d;}}if(z< -13&&z>-19)best='LIBRARY CONNECTOR';if(x>13&&x<18&&Math.abs(z)<4)best='LABORATORY CONNECTOR';if(z>13&&z<18&&Math.abs(x)<4)best='AUDITORIUM CONNECTOR';return best.toUpperCase();}
   animate(dt,time){
     if(this.dust)this.dust.rotation.y+=dt*.004;

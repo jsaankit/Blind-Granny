@@ -1,5 +1,16 @@
 # Changelog
 
+## Consolidated physics and gameplay pass
+- Added bounded fixed-step 60 Hz gameplay simulation.
+- Replaced instant player movement with acceleration, braking and movement-distance-based footsteps.
+- Added swept sub-step collision, wall sliding and circular capsule footprint checks.
+- Cached static collider bounds to reduce repeated geometry calculations.
+- Prevented interactions through blocking geometry using line-of-sight checks.
+- Smoothed Granny's glide movement and added a deliberate hiding-place search window.
+- Added physics regression tests for acceleration, braking, tunnelling, sliding and capsule radius.
+- Made trap disarming interrupt when the player moves, and improved stun-device readiness/indicator feedback.
+- Bounded lazy trap-model retries and disposed replaced procedural trap geometry.
+
 ## 0.1 — First Night
 - Added a cinematic horror-themed main menu with flickering red windows, a moving silhouette, dust and moonlit mansion facade.
 - Added explicit Desktop/Mobile control selection; no automatic device detection.

@@ -43,6 +43,7 @@ game = sources.get(ROOT / "src/game/game.js", "")
 ai = sources.get(ROOT / "src/game/grannyAI.js", "")
 world = sources.get(ROOT / "src/game/world.js", "")
 pathfinder = sources.get(ROOT / "src/game/pathfinding.js", "")
+physics = sources.get(ROOT / "src/game/physics.js", "")
 checks = {
     "15-minute day timer": "const DAY_LENGTH=15*60" in game or "const DAY_LENGTH = 900" in game,
     "Practice mode without Granny": "practice" in game and "granny:false" in game,
@@ -68,6 +69,15 @@ checks = {
     "weapon search persists after capture": "droppedWeapon" in game and "this.ai.state=droppedWeapon?'weaponSearch':'patrol'" in game,
     "weapon can be recovered and carried again": "canRecoverDroppedWeapon" in game and "this.ai.weaponCarried=true" in game,
     "weapon drops as one world prop": "else this.world._addItem(id,ITEM_NAMES[id]||id" in game and "this.world.grannyWeapon.position.copy(p)" in game,
+    "fixed 60 Hz simulation with bounded catch-up": "fixedStep=1/60" in game and "steps<5" in game,
+    "player acceleration and swept capsule movement": "new PlayerMotion()" in game and "this.playerMotion.update(" in game and "moveAndSlide" in physics,
+    "circle-versus-box collision with cached bounds": "_colliderBounds(mesh)" in world and "_blockedByCollider" in world and "colliderBoundsCache=new WeakMap()" in world,
+    "Granny smoothed glide and collision sliding": "approachVelocity" in ai and "moveAndSlide(" in ai and "this.motionVelocity" in ai,
+    "line-of-sight interaction checks": "this.wallOcclusion(playerPos.clone(),p,o.mesh)" in world,
+    "short deliberate hiding-place search": "hiddenSearchElapsed>2.35" in ai,
+    "trap disarm requires stillness": "MOVING WILL INTERRUPT THE DISARM" in game and "this.disarming?0:" in game,
+    "device activation safeguards and indicator": "SAVE THE DEVICE" in game and "if(o.lamp)o.lamp.visible=false" in game,
+    "bounded lazy trap loading retries": "(trap.modelFailures||0)>=2" in world and "trap.modelRetryAt=Date.now()+12000" in world,
 }
 for label, ok in checks.items():
     if not ok: fail(f"missing core gameplay contract: {label}")
@@ -87,12 +97,12 @@ for file, source in sources.items():
         if not target.is_file(): fail(f"unresolved import in {file.relative_to(ROOT)}: {raw}")
 
 required = [
-    "src/main.js", "src/styles.css", "src/game/game.js", "src/game/world.js",
+    "src/main.js", "src/styles.css", "src/game/game.js", "src/game/world.js", "src/game/physics.js",
     "src/game/grannyAI.js", "src/game/ui.js", "src/systems/assets.js",
     "src/systems/audio.js", "src/systems/input.js", "src/systems/save.js",
     "README.md", "GAMEPLAY.md", "ASSET_REGISTER.md", "LICENSE-THIRD-PARTY.md",
     "GITHUB_SETUP.md", "vercel.json", "public/assets/README.md", "tests/serve_smoke.py",
-    "tests/input_controller.mjs", "tests/pathfinding.mjs", "src/game/pathfinding.js"
+    "tests/input_controller.mjs", "tests/pathfinding.mjs", "tests/physics.mjs", "src/game/pathfinding.js"
 ]
 for name in required:
     if not (ROOT / name).is_file(): fail(f"required project file missing: {name}")
@@ -102,4 +112,4 @@ print(f"PASS: {len(references)} static DOM references resolve")
 print(f"PASS: {sum(checks.values())}/{len(checks)} core gameplay contracts present")
 print(f"PASS: {len(js_files)} JavaScript files pass node --check")
 print("PASS: relative imports, JSON configuration, and required docs resolve")
-print("NOTE: CDN loads, remote asset imports, and live gameplay still need browser testing.")
+print("NOTE: CDN loads, remote asset imports, WebGL gameplay and target-device physics still need browser testing.")
