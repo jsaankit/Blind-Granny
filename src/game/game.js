@@ -167,7 +167,7 @@ export class HushGame {
     if(this.mode==='ending')return;this.mode='ending';this.running=false;this.audio.sting();document.exitPointerLock?.();this.ui.showLoading('SOMETHING ELSE IS COMING...',.25);
     const granny=this.world.downgradeGrannyForEnding();granny.position.set(2.5,0,11.2);if(this.ai){this.ai.model=granny;this.ai.enabled=false;}
     const startPosition=this.player.position.clone();
-    const [grandpa,cage,victim]=await Promise.all([this.world.loadGrandpa(),this.world.loadRitualCage(),this.world.loadCarriedPlayer()]);
+    const grandpa=await this.world.loadGrandpa();this.ui.showLoading('A SECOND SHADOW ENTERS...',.52);const victim=await this.world.loadCarriedPlayer();this.ui.showLoading('THE RITUAL ROOM OPENS...',.78);const cage=await this.world.loadRitualCage();
     victim.position.set(startPosition.x,0,startPosition.z);victim.rotation.y=this.input.yaw;
     grandpa.position.set(startPosition.x+1.25,0,startPosition.z+.65);grandpa.rotation.y=Math.PI;
     cage.visible=false;this.ui.showLoading('THE HOUSE HAS FOUND YOU...',.92);await new Promise(resolve=>setTimeout(resolve,220));this.ui.hideLoading();
