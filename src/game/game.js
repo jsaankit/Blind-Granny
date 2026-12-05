@@ -24,7 +24,7 @@ export class HushGame {
     this.player={position:new THREE.Vector3(0,0,6),height:1.66}; this.playerMotion=new PlayerMotion(); this.simAccumulator=0; this.footstepDistance=0; this.playerHidden=false; this.hiddenSpot=null;
     this.crouched=false; this.slowed=0; this.noiseLevel=0; this.lastPlayerNoiseAt=0; this.lastFootstep=0;
     const savedSettings=SaveSystem.settings();
-    this.quality=savedSettings.quality||'low';
+    this.quality=savedSettings.quality||'standard';
     this.sensitivity=Number(savedSettings.sensitivity??90)/100;
     this.userVolume=Number(savedSettings.volume??75)/100;
     this.brightness=Number(savedSettings.brightness??145);
@@ -83,7 +83,7 @@ export class HushGame {
     const dustGeo=new THREE.BufferGeometry(),count=240,points=new Float32Array(count*3);for(let i=0;i<count;i++){points[i*3]=(Math.random()-.5)*48;points[i*3+1]=Math.random()*20;points[i*3+2]=-Math.random()*40;}dustGeo.setAttribute('position',new THREE.BufferAttribute(points,3));const dust=new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0x9d8c81,size:.045,transparent:true,opacity:.35,depthWrite:false}));scene.add(dust);
     this.menuScene=scene;this.menuCamera=camera;this.menuShadow=shadow;this.menuCloak=cloak;this.menuLights=lights;this.menuDust=dust;this.menuTime=0;this.figureAt=10+Math.random()*12;this.figureBack=0;this.nextCane=12;
   }
-  setDeviceMode(mode){this.controlMode=mode==='mobile'?'mobile':'desktop';this.input.setMode(this.controlMode);}
+  setDeviceMode(mode){this.controlMode=mode==='mobile'?'mobile':mode==='tv'?'tv':'desktop';this.input.setMode(this.controlMode);if(this.controlMode==='tv')this.ui.toast('TV MODE READY. CONNECT A GAMEPAD, THEN USE THE LEFT STICK TO MOVE.',2400);}
   async startNew(difficulty='medium'){
     this.audio.unlock();this.audio.resume();this.difficulty=difficulty;this.day=1;this.remaining=DAY_LENGTH;this.health=100;this.inventory=[];this.collectedItems=[];this.droppedItems=[];this.flags={librarySolved:false,tunnelDrained:false,frequencySolved:false,powerRestored:false};this.playerHidden=false;this.hiddenSpot=null;
     this._beginWorld();this.mode='loading';this.ui.showLoading('THE HOUSE IS WAKING UP...',.1);await this._loadRequiredAssets();this.mode='playing';this.running=true;
@@ -244,7 +244,7 @@ export class HushGame {
     this.ui.showCinematic('BAHUT DER KAR DI... AB ISE MERE PAAS LE AAO.');
     const pathEnd=new THREE.Vector3(0,0,15.2),cameraOffset=new THREE.Vector3(3.8,2.9,4.8),fromCamera=startPosition.clone().add(cameraOffset),start=performance.now();
     this.camera.position.copy(fromCamera);this.camera.lookAt(victim.position.x,1,victim.position.z);
-    await new Promise(resolve=>{let last=start;const step=now=>{const dt=Math.min(.05,(now-last)/1000);last=now;const t=Math.min(1,(now-start)/9200),ease=t*t*(3-2*t);const current=startPosition.clone().lerp(pathEnd,ease);victim.position.copy(current);grandpa.position.set(current.x+1.15,0,current.z+.7);grandpa.rotation.y=Math.PI+(t>.55?Math.sin((t-.55)*Math.PI)*.25:0);const desiredCamera=current.clone().add(cameraOffset);this.camera.position.lerp(desiredCamera,Math.min(1,dt*2.6));this.camera.lookAt(current.x,.95,current.z);grandpa.userData.animationMixer?.update(dt);victim.userData.animationMixer?.update(dt);cage.visible=t>.58;if(t>.28&&t<.34)this.ui.setCinematicText('GRANDPA DRAGS YOU TOWARD THE LOWER FLOOR...');if(t>.67)this.ui.setCinematicText('THE BELL RINGS BENEATH THE HOUSE...');if(t<1)requestAnimationFrame(step);else resolve();};requestAnimationFrame(step);});
+    await new Promise(resolve=>{let last=start;const step=now=>{const dt=Math.min(.05,(now-last)/1000);last=now;const t=Math.min(1,(now-start)/9200),ease=t*t*(3-2*t);const current=startPosition.clone().lerp(pathEnd,ease);victim.position.copy(current);grandpa.position.set(current.x+1.15,0,current.z+.7);grandpa.rotation.y=Math.PI+(t>.55?Math.sin((t-.55)*Math.PI)*.25:0);const desiredCamera=current.clone().add(cameraOffset);this.camera.position.lerp(desiredCamera,Math.min(1,dt*2.6));this.camera.lookAt(current.x,.95,current.z);grandpa.userData.animationMixer?.update(dt);victim.userData.animationMixer?.update(dt);if(t>.56&&!grandpa.userData.turnStarted&&grandpa.userData.animationActions?.carryingTurn){const turn=grandpa.userData.animationActions.carryingTurn;grandpa.userData.animationActions.carrying?.fadeOut(.18);turn.reset();turn.setLoop(THREE.LoopOnce,1);turn.clampWhenFinished=true;turn.fadeIn(.18).play();grandpa.userData.turnStarted=true;}cage.visible=t>.58;if(t>.28&&t<.34)this.ui.setCinematicText('GRANDPA DRAGS YOU TOWARD THE LOWER FLOOR...');if(t>.67)this.ui.setCinematicText('THE BELL RINGS BENEATH THE HOUSE...');if(t<1)requestAnimationFrame(step);else resolve();};requestAnimationFrame(step);});
     this.ui.hideCinematic();this.ui.showEnding(false,'YOU BECAME THE NEXT VOICE','Your voice will never leave this mansion.');SaveSystem.clear();
   }
   pause(){if(this.mode!=='playing')return;this.mode='paused';this.running=false;document.exitPointerLock?.();this.ui.showPause();this.save(false);}
