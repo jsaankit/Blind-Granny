@@ -22,7 +22,7 @@ The game loads a small selection of individual FBX/GLB files on demand from the 
 | `03rd_person_character.zip` | Player model archive | Not extracted/integrated |
 | `1st_person_hands.zip` | First-person hands | Not extracted/integrated; procedural hand meshes are used |
 | `bear_trap_organic_granny_nightmare.glb` | Trap prop | Lazy-load URL configured near trap; browser import not verified |
-| `spike_trap_01.glb` | Trap prop | Lazy-load URL configured near trap; browser import not verified |
+| `spike_trap_01.glb` | Trap prop | Present in asset library (4.57 MB); intentionally not downloaded on the STB-friendly build, so the lightweight procedural spike trap remains active |
 | `rusty_dungeon_or_mortsafe_cage.glb` | Ritual cage | Lazy-load URL configured for Day 3 ending; browser import not verified |
 | `trap-granny-nightmare.zip` | Additional trap assets | Archive only; not extracted |
 | `00000000000PSX modular house interior pack.zip` | Mansion environment kit | Archive only; not extracted; procedural blockout currently used |

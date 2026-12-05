@@ -6,7 +6,7 @@ A first-person 3D sound-survival horror browser game.
 - Game source: this repository, `jsaankit/Blind-Granny`.
 - User-supplied character, animation, prop and audio library: [`jsaankit/hush`](https://github.com/jsaankit/hush).
 
-The game references selected individual FBX/GLB assets from the asset library and loads them on demand. ZIP archives remain in the asset library; they are not extracted or bundled by this project.
+The game streams selected character and trap assets on demand. The 1.85 MB PSX furniture ZIP is fetched at game start and its six small GLB furniture types are extracted in browser memory; it is not bundled into the source repository. Other ZIP archives remain external and are not unpacked automatically.
 
 ## Run locally
 
@@ -34,7 +34,7 @@ See [GAMEPLAY.md](GAMEPLAY.md), [ASSET_REGISTER.md](ASSET_REGISTER.md), [CHANGEL
 
 ## Current limitations
 
-This is an early playable systems foundation, not a finished photorealistic release. Physics is a lightweight X/Z capsule controller for this mostly level-floor mansion, not a full rigid-body simulation engine. The mansion is currently a procedural blockout. Granny uses collision-aware A* routing with smoothed glide acceleration. Player movement now has velocity-based acceleration/braking, swept sub-step collision, wall sliding, circular capsule-vs-box checks, cached static collider bounds and fixed 60 Hz simulation steps. Offline physics regression tests cover these mechanics; target-browser playtesting is still required. Character and selected trap/cage imports are configured for lazy loading but must still be visually verified on target browsers. ZIP packs for the mansion, furniture, first-person hands, player model, weapon and sound effects have not been extracted. First-person hands and several sound effects currently use procedural implementations. Recorded character voices, final score, detailed environment art, full third-person player animation and real-device playtesting remain outstanding.
+This is an early playable systems foundation, not a finished photorealistic release. Physics is a lightweight X/Z capsule controller for this mostly level-floor mansion, not a full rigid-body simulation engine. The mansion is currently a procedural blockout. Granny uses collision-aware A* routing with smoothed glide acceleration. Player movement now has velocity-based acceleration/braking, swept sub-step collision, wall sliding, circular capsule-vs-box checks, cached static collider bounds and fixed 60 Hz simulation steps. Offline physics regression tests cover these mechanics; target-browser playtesting is still required. Character and selected trap/cage imports are configured for lazy loading but must still be visually verified on target browsers. The furniture archive is now used for real GLB props; the mansion pack, first-person hands, player model, weapon and sound-effect ZIPs are still not extracted. The 4.57 MB spike-trap GLB is intentionally skipped to keep downloads smaller. First-person hands and several sound effects currently use procedural implementations. Recorded character voices, final score, detailed environment art, full third-person player animation and real-device playtesting remain outstanding.
 
 ## Vercel
 

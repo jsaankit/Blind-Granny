@@ -319,7 +319,9 @@ export class MansionWorld {
   }
   async loadTrapModel(trap){
     if(!trap||trap.modelLoaded||trap.modelLoading||(trap.modelFailures||0)>=2||Date.now()<(trap.modelRetryAt||0))return;
-    const url=trap.model==='bear'?ASSETS.bearTrap:trap.model==='spike'?ASSETS.spikeTrap:null;if(!url)return;
+    // The 4.57 MB spike GLB is intentionally not downloaded on low-memory devices.
+    // Keep its lightweight procedural mesh; only the sub-1 MB bear trap is streamed.
+    const url=trap.model==='bear'?ASSETS.bearTrap:null;if(!url)return;
     trap.modelLoading=true;const loader=new GLTFLoader();
     try{const gltf=await loader.loadAsync(url),model=gltf.scene;model.scale.setScalar(trap.model==='spike' ? 0.5 : 0.55);model.position.set(0,.03,0);model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});for(const child of trap.mesh.children)if(child.geometry)child.geometry.dispose();trap.mesh.clear();trap.mesh.add(model);trap.modelLoaded=true;trap.modelFailures=0;}
     catch(error){trap.modelFailures=(trap.modelFailures||0)+1;trap.modelRetryAt=Date.now()+12000;console.warn(`Optional trap model failed (${trap.modelFailures}/2): ${trap.id}`,error);}
