@@ -31,7 +31,7 @@ export class MansionWorld {
     this.wallMat=MATERIALS.wall.clone(); this.wallMat.map=createNoiseTexture('#403a35','15,12,10',81); this.wallMat.map.repeat.set(2,2);
     this.floorMat=MATERIALS.floor.clone(); this.floorMat.map=createNoiseTexture('#302925','4,3,2',24); this.floorMat.map.repeat.set(5,5);
     this.woodMat=MATERIALS.wood.clone(); this.woodMat.map=createNoiseTexture('#35231d','4,2,1',37); this.woodMat.map.repeat.set(2,3);
-    this._buildArchitecture(); this._buildDecor(); this._buildInteractables(); this._buildTraps(); this._buildAtmosphere();
+    this._buildArchitecture(); this._buildDecor(); this._buildArchitecturalDetails(); this._buildInteractables(); this._buildTraps(); this._buildAtmosphere();
   }
   box(name,x,y,z,sx,sy,sz,material,collide=true) {
     const mesh=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),material); mesh.name=name; mesh.position.set(x,y,z); mesh.castShadow=true; mesh.receiveShadow=true; this.scene.add(mesh);
@@ -109,6 +109,57 @@ export class MansionWorld {
     this.box('pump housing',34,1.3,33,3,2.6,2.3,MATERIALS.rust,true);this.pointLight(27,2.8,28,0x9cb6b0,.16,10);
     for(let i=0;i<38;i++){const x=(Math.random()-.5)*44,z=(Math.random()-.5)*70;const rubble=new THREE.Mesh(new THREE.DodecahedronGeometry(.08+Math.random()*.15,0),new THREE.MeshStandardMaterial({color:0x25211e,roughness:1}));rubble.position.set(x,.08,z);rubble.rotation.set(Math.random(),Math.random(),Math.random());this.scene.add(rubble);}
   }
+  _buildArchitecturalDetails(){
+    const trim=new THREE.MeshStandardMaterial({color:0x171311,roughness:.86,metalness:.14});
+    const wornGold=new THREE.MeshStandardMaterial({color:0x59432d,roughness:.5,metalness:.62});
+    const glassRed=new THREE.MeshStandardMaterial({color:0x3d090d,roughness:.2,metalness:.12,emissive:0x260306,emissiveIntensity:.45});
+    const glassCold=new THREE.MeshStandardMaterial({color:0x26363b,roughness:.2,metalness:.12,emissive:0x0c171b,emissiveIntensity:.35});
+    const beam=(x,z,length,alongX=true)=>{
+      this.box('ceiling timber beam',x,3.82,z,alongX?length:.24,.22,alongX?.24:length,this.woodMat,false);
+      this.box('beam worn edge',x,3.68,z,alongX?length:.08,.055,alongX?.08:length,wornGold,false);
+    };
+    for(const z of [-7,-2,3,7])beam(0,z,20,true);
+    for(const x of [-7,-2,3,7])beam(x,0,18,false);
+    for(const z of [-36,-30,-24])beam(0,z,16,true);
+    for(const z of [22,28,34])beam(0,z,22,true);
+    for(const x of [22,28,34])beam(x,28,16,false);
+    const rug=(x,z,w,d,color)=>{
+      const baseMat=new THREE.MeshStandardMaterial({color,roughness:1});
+      const base=new THREE.Mesh(new THREE.PlaneGeometry(w,d),baseMat);base.rotation.x=-Math.PI/2;base.position.set(x,.018,z);this.scene.add(base);
+      const border=new THREE.Mesh(new THREE.PlaneGeometry(w-.22,d-.22),new THREE.MeshStandardMaterial({color:0x211616,roughness:1}));border.rotation.x=-Math.PI/2;border.position.set(x,.024,z);this.scene.add(border);
+      const inner=new THREE.Mesh(new THREE.PlaneGeometry(w-.42,d-.42),new THREE.MeshStandardMaterial({color:0x4a2020,roughness:1}));inner.rotation.x=-Math.PI/2;inner.position.set(x,.03,z);this.scene.add(inner);
+      for(const obj of [base,border,inner])obj.receiveShadow=true;
+    };
+    rug(0,4,7,3,0x2a1817);rug(0,-29,5,9,0x25201b);rug(0,27,8,3,0x2d1719);rug(28,27,5,9,0x20201d);
+    const sconce=(x,z,side='x',colour=0xffa66b)=>{
+      const group=new THREE.Group();
+      const mount=new THREE.Mesh(new THREE.BoxGeometry(.2,.38,.15),trim);mount.position.y=1.95;group.add(mount);
+      const arm=new THREE.Mesh(new THREE.CylinderGeometry(.035,.045,.38,7),wornGold);arm.position.set(side==='x'?.12:0,2.02,side==='z'?.12:0);arm.rotation.z=side==='x'?Math.PI/2:0;group.add(arm);
+      const cup=new THREE.Mesh(new THREE.CylinderGeometry(.14,.08,.16,9),wornGold);cup.position.set(side==='x'?.3:0,2.22,side==='z'?.3:0);group.add(cup);
+      const flame=new THREE.Mesh(new THREE.SphereGeometry(.055,8,6),new THREE.MeshBasicMaterial({color:colour}));flame.position.copy(cup.position).add(new THREE.Vector3(0,.14,0));group.add(flame);
+      group.position.set(x,0,z);this.scene.add(group);this.pointLight(x+(side==='x'?.35:0),2.35,z+(side==='z'?.35:0),colour,.28,7);
+    };
+    for(const z of [-7,7]){sconce(-10.35,z,'x');sconce(10.35,z,'x',0xffb27a);}
+    for(const x of [-7,7]){sconce(x,-38,'z',0xffb27a);sconce(x,38,'z',0xffb27a);}
+    sconce(20,0,'x',0x8ca6a8);sconce(36,0,'x',0x8ca6a8);sconce(-11,28,'x',0x9b4243);
+    const windowX=(x,z,mat)=>{
+      this.box('stained-glass window',x,2.55,z,.06,2.1,1.25,mat,false);
+      for(const y of [1.48,3.62])this.box('window frame',x,y,z,.16,.13,1.42,wornGold,false);
+      for(const dz of [-.68,.68])this.box('window frame',x,2.55,z+dz,.16,2.25,.13,wornGold,false);
+      this.box('window mullion',x,2.55,z,.13,2.1,.08,trim,false);
+      this.box('window crossbar',x,2.55,z,.13,.08,1.28,trim,false);
+    };
+    windowX(-10.58,-2,glassCold);windowX(10.58,4,glassRed);
+    const hanging=(x,z)=>{
+      this.box('hanging chain',x,3.42,z,.025,.8,.025,wornGold,false);
+      const shade=new THREE.Mesh(new THREE.ConeGeometry(.42,.38,10),trim);shade.position.set(x,2.98,z);this.scene.add(shade);
+      this.pointLight(x,2.78,z,0xffbf82,.36,9);
+    };
+    hanging(0,0);hanging(0,-29);hanging(0,28);
+    for(const [x,z,w,d] of [[-10.65,0,.13,18],[10.65,0,.13,18],[-8,9.62,5,.12],[8,9.62,5,.12],[-8,-38.62,3,.12],[8,-38.62,3,.12]]){
+      this.box('wall pilaster',x,2,z,w,3.8,d,trim,false);
+    }
+  }
   _buildAtmosphere(){
     const count=420,positions=new Float32Array(count*3);for(let i=0;i<count;i++){positions[i*3]=(Math.random()-.5)*90;positions[i*3+1]=.2+Math.random()*3.6;positions[i*3+2]=(Math.random()-.5)*75;}
     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(positions,3));const mat=new THREE.PointsMaterial({color:0xb3a79b,size:.025,transparent:true,opacity:.23,depthWrite:false});this.dust=new THREE.Points(geo,mat);this.scene.add(this.dust);
@@ -160,7 +211,23 @@ export class MansionWorld {
     const obj={id,name,kind:'decoy',position:group.position,mesh:group,radius,style,cooldownUntil:0,uses:0};this.interactables.push(obj);return obj;
   }
   _addProp(name,x,y,z,kind){const mesh=new THREE.Group();const handle=new THREE.Mesh(new THREE.CylinderGeometry(.055,.07,.8,8),MATERIALS.wood);handle.rotation.z=Math.PI/2;handle.position.y=.5;const blade=new THREE.Mesh(new THREE.BoxGeometry(.85,.22,.1),MATERIALS.rust);blade.position.set(.37,.85,0);blade.rotation.z=-.45;mesh.add(handle,blade);mesh.position.set(x,y,z);mesh.visible=false;this.scene.add(mesh);const obj={id:'granny_weapon',name,kind,position:mesh.position,mesh,active:false};this.interactables.push(obj);return obj;}
-  _addDoor(id,name,x,z,axis,key){const panel=this.box(name,x,1.55,z,axis==='z' ? 3.5 : .5,3.1,axis==='z' ? .45 : 3.5,MATERIALS.wood,true);panel.material=panel.material.clone();panel.material.color.set(0x241a16);const obj={id,name,kind:'door',key,mesh:panel,open:false,position:panel.position,openDoor:()=>{obj.open=true;panel.visible=false;const i=this.colliders.indexOf(panel);if(i>=0)this.colliders.splice(i,1);}};this.interactables.push(obj);return obj;}
+  _addDoor(id,name,x,z,axis,key){const panel=this.box(name,x,1.55,z,axis==='z' ? 3.5 : .5,3.1,axis==='z' ? .45 : 3.5,MATERIALS.wood,true);panel.material=panel.material.clone();panel.material.color.set(0x241a16);const frameMat=MATERIALS.brass;
+    if(axis==='z'){
+      this.box(`${name} left frame`,x-1.91,1.58,z,.16,3.25,.2,frameMat,false);
+      this.box(`${name} right frame`,x+1.91,1.58,z,.16,3.25,.2,frameMat,false);
+      this.box(`${name} header`,x,3.22,z,3.98,.18,.22,frameMat,false);
+    }else{
+      this.box(`${name} left frame`,x,1.58,z-1.91,.2,3.25,.16,frameMat,false);
+      this.box(`${name} right frame`,x,1.58,z+1.91,.2,3.25,.16,frameMat,false);
+      this.box(`${name} header`,x,3.22,z,.22,.18,3.98,frameMat,false);
+    }
+    const obj={id,name,kind:'door',key,mesh:panel,open:false,position:panel.position,openDoor:()=>{
+      if(obj.open)return;obj.open=true;
+      const i=this.colliders.indexOf(panel);if(i>=0)this.colliders.splice(i,1);
+      panel.rotation.y=axis==='z'?Math.PI*.48:Math.PI*.48;
+      panel.material.color.set(0x17100e);
+    }};
+    this.interactables.push(obj);return obj;}
   _addItem(id,name,description,x,y,z){const g=new THREE.Group();const core=new THREE.Mesh(new THREE.BoxGeometry(.28,.12,.2),new THREE.MeshStandardMaterial({color:id.includes('key')?0x98733c:0x848477,metalness:.65,roughness:.38,emissive:0x26140c}));const glow=new THREE.PointLight(0xc58f5c,.14,2.2);g.add(core,glow);g.position.set(x,y+.45,z);g.userData.baseY=g.position.y;this.scene.add(g);const obj={id,name,description,kind:'item',position:g.position,mesh:g,active:true};this.interactables.push(obj);return obj;}
   _addPuzzle(id,name,type,x,y,z,description){const mesh=this.box(`${name} panel`,x,1.25,z,1.25,1.6,.5,MATERIALS.metal,true);const obj={id,name,kind:'puzzle',puzzleType:type,description,position:mesh.position,mesh};this.interactables.push(obj);return obj;}
   _addDevice(id,name,x,y,z,duration,requiredItem){const mesh=this.box(`${name} device`,x,1.15,z,1.1,1.4,.65,MATERIALS.metal,true);const lamp=this.box(`${name} signal`,x,1.95,z-.35,.16,.12,.08,new THREE.MeshStandardMaterial({color:0x8f1b20,emissive:0x6e0000,emissiveIntensity:1.3}),false);const obj={id,name,kind:'device',duration,requiredItem,position:mesh.position,mesh,lamp};this.interactables.push(obj);return obj;}
@@ -200,7 +267,7 @@ export class MansionWorld {
       model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.material&&!Array.isArray(o.material)){o.material.side=THREE.DoubleSide;o.material.roughness=Math.max(.58,o.material.roughness??.8);}}});
       this.scene.add(model);this.granny=model;
       const mixer=new THREE.AnimationMixer(model),actions={};
-      const clips=[['idle',ASSETS.grannyIdle],['scream',ASSETS.grannyScream],['yell',ASSETS.grannyYell],['knockout',ASSETS.grannyKnockout]];
+      const clips=[['idle',ASSETS.grannyIdle],['scream',ASSETS.grannyScream],['yell',ASSETS.grannyYell],['knockout',ASSETS.grannyKnockout],['attack',ASSETS.grannyAttack]];
       for(let i=0;i<clips.length;i++){
         const [name,url]=clips[i];
         try{
@@ -250,5 +317,9 @@ export class MansionWorld {
   canMove(x,z,radius=.34){const candidate=new THREE.Box3(new THREE.Vector3(x-radius,.05,z-radius),new THREE.Vector3(x+radius,1.75,z+radius));for(const mesh of this.colliders){if(!mesh.visible)continue;const box=new THREE.Box3().setFromObject(mesh);if(box.max.y<0.12||box.min.y>1.82)continue;if(candidate.intersectsBox(box))return false;}return true;}
   wallOcclusion(from,to){const dir=to.clone().sub(from),distance=dir.length();dir.normalize();const ray=new THREE.Raycaster(from,dir,0,distance);const hits=ray.intersectObjects(this.colliders,false);return hits.length>0;}
   getZone(x,z){let best='MAIN MANSION',min=Infinity;for(const r of this.rooms){const d=Math.hypot(x-r.x,z-r.z);if(Math.abs(x-r.x)<r.w/2+3&&Math.abs(z-r.z)<r.d/2+3&&d<min){best=r.label;min=d;}}if(z< -13&&z>-19)best='LIBRARY CONNECTOR';if(x>13&&x<18&&Math.abs(z)<4)best='LABORATORY CONNECTOR';if(z>13&&z<18&&Math.abs(x)<4)best='AUDITORIUM CONNECTOR';return best.toUpperCase();}
-  animate(dt,time){if(this.dust)this.dust.rotation.y+=dt*.004;for(const f of this.flashers){if(f.light.userData.base==null)f.light.userData.base=f.light.intensity;const wave=.84+Math.sin(time*1.1+f.phase)*.11;const glitch=Math.random()<.009?Math.random()*.45:1;f.light.intensity=f.light.userData.base*wave*glitch;}}
+  animate(dt,time){
+    if(this.dust)this.dust.rotation.y+=dt*.004;
+    for(const f of this.flashers){if(f.light.userData.base==null)f.light.userData.base=f.light.intensity;const wave=.84+Math.sin(time*1.1+f.phase)*.11;const glitch=Math.random()<.009?Math.random()*.45:1;f.light.intensity=f.light.userData.base*wave*glitch;}
+    for(const item of this.interactables){if(item.kind==='item'&&item.active!==false&&item.mesh?.visible){item.mesh.position.y=(item.mesh.userData.baseY??.45)+Math.sin(time*1.8+(item.position.x+item.position.z))*.055;item.mesh.rotation.y+=dt*.32;}}
+  }
 }
