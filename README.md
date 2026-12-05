@@ -34,7 +34,7 @@ See [GAMEPLAY.md](GAMEPLAY.md), [ASSET_REGISTER.md](ASSET_REGISTER.md), [CHANGEL
 
 ## Current limitations
 
-This is an early playable systems foundation, not a finished photorealistic release. The mansion is currently a procedural blockout. Character and selected trap/cage imports are configured for lazy loading but must still be visually verified on target browsers. ZIP packs for the mansion, furniture, first-person hands, player model, weapon and sound effects have not been extracted. First-person hands and several sound effects currently use procedural implementations. Recorded character voices, final score, detailed environment art, full third-person player animation and real-device playtesting remain outstanding.
+This is an early playable systems foundation, not a finished photorealistic release. The mansion is currently a procedural blockout. Granny's movement now uses collision-aware A* routing through its connected rooms and corridors. Character and selected trap/cage imports are configured for lazy loading but must still be visually verified on target browsers. ZIP packs for the mansion, furniture, first-person hands, player model, weapon and sound effects have not been extracted. First-person hands and several sound effects currently use procedural implementations. Recorded character voices, final score, detailed environment art, full third-person player animation and real-device playtesting remain outstanding.
 
 ## Vercel
 
