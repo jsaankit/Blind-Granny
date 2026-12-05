@@ -1,0 +1,180 @@
+import * as THREE from 'three';
+import { MansionWorld } from './world.js';
+import { GrannyAI } from './grannyAI.js';
+import { HorrorAudio } from '../systems/audio.js';
+import { InputController } from '../systems/input.js';
+import { SaveSystem } from '../systems/save.js';
+
+const DAY_LENGTH = 900;
+const ITEM_NAMES = {
+  library_key:'Rusted Library Key', gate_key:'Iron Gate Key', brass_key:'Brass Service Key',
+  fuse:'Ceramic Fuse', elevator_crank:'Elevator Crank', flare:'Rescue Flare', lighter:'Old Lighter',
+  stage_key:'Backstage Key', cipher:'Library Cipher', valve_wheel:'Iron Valve Wheel',
+  copper_wire:'Copper Wire', bell_token:'Brass Bell Token', granny_weapon:"Granny's Weapon"
+};
+const DIFFICULTY = {practice:{granny:false,traps:0},easy:{granny:true,traps:2},medium:{granny:true,traps:4},hard:{granny:true,traps:4}};
+
+export class HushGame {
+  constructor(canvas, ui) {
+    this.canvas=canvas; this.ui=ui; this.audio=new HorrorAudio(); this.input=new InputController(canvas,.9);
+    this.mode='menu'; this.running=false; this.controlMode='desktop'; this.difficulty='medium';
+    this.day=1; this.remaining=DAY_LENGTH; this.health=100; this.inventory=[]; this.collectedItems=[];
+    this.droppedItems=[]; this.flags={librarySolved:false,tunnelDrained:false,frequencySolved:false,powerRestored:false};
+    this.player={position:new THREE.Vector3(0,0,6),height:1.66}; this.playerHidden=false; this.hiddenSpot=null;
+    this.crouched=false; this.slowed=0; this.noiseLevel=0; this.lastPlayerNoiseAt=0; this.lastFootstep=0;
+    this.quality=SaveSystem.settings().quality||'standard'; this.sensitivity=Number(SaveSystem.settings().sensitivity||90)/100;
+    this.userVolume=Number(SaveSystem.settings().volume??75)/100; this.input.sensitivity=this.sensitivity; this.audio.setVolume(this.userVolume);
+    this.clock=new THREE.Clock(); this.elapsed=0; this._initRenderer(); this._bindInput(); this._createMenuScene(); this.clock.start(); this._animate();
+  }
+  _initRenderer(){
+    try { this.renderer=new THREE.WebGLRenderer({canvas:this.canvas,antialias:true,powerPreference:'high-performance'}); }
+    catch(error){this.ui.showFatal('WEBGL 2 IS NOT AVAILABLE','This browser could not start the 3D renderer. Try a recent Chrome or Edge browser.');throw error;}
+    this._quality();
+    window.addEventListener('resize',()=>{const w=window.innerWidth,h=window.innerHeight;if(this.camera){this.camera.aspect=w/h;this.camera.updateProjectionMatrix();}if(this.menuCamera){this.menuCamera.aspect=w/h;this.menuCamera.updateProjectionMatrix();}this.renderer.setSize(w,h,false);this._quality();});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden){this.save(false);this.audio.stop();}else this.audio.resume();});
+    window.addEventListener('beforeunload',()=>this.save(false));
+  }
+  _quality(){this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,this.quality==='cinematic'?1.6:this.quality==='low'?1:1.25));this.renderer.setSize(window.innerWidth,window.innerHeight,false);this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=.86;this.renderer.shadowMap.enabled=this.quality!=='low';this.renderer.shadowMap.type=THREE.PCFShadowMap;}
+  _bindInput(){
+    this.input.onLook=(yaw,pitch)=>{if(this.camera&&this.mode==='playing'){this.camera.rotation.order='YXZ';this.camera.rotation.y=yaw;this.camera.rotation.x=pitch;}};
+    this.canvas.addEventListener('click',()=>{if(this.mode==='playing'&&this.controlMode==='desktop'&&!this.ui.isAnyModalOpen())this.input.requestLock();});
+    window.addEventListener('keydown',e=>{if(e.code==='Tab'){e.preventDefault();if(this.mode==='playing')this.ui.toggleInventory();}});
+  }
+  _createMenuScene(){
+    const scene=new THREE.Scene();scene.background=new THREE.Color(0x080606);scene.fog=new THREE.FogExp2(0x080606,.023);
+    const camera=new THREE.PerspectiveCamera(48,window.innerWidth/window.innerHeight,.1,180);camera.position.set(0,4.4,24);camera.lookAt(0,3.5,-10);
+    scene.add(new THREE.HemisphereLight(0x77818c,0x100908,.32));const moon=new THREE.DirectionalLight(0x92a1b2,.8);moon.position.set(-12,18,10);scene.add(moon);
+    const wall=new THREE.MeshStandardMaterial({color:0x201d1d,roughness:.98}),stone=new THREE.MeshStandardMaterial({color:0x39302b,roughness:1}),roof=new THREE.MeshStandardMaterial({color:0x0f0d0e}),black=new THREE.MeshStandardMaterial({color:0x050505}),red=new THREE.MeshStandardMaterial({color:0x270507,emissive:0x8c080c,emissiveIntensity:1.6});
+    const add=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;scene.add(m);return m;};
+    add(new THREE.PlaneGeometry(72,58),new THREE.MeshStandardMaterial({color:0x11100f}),0,-.12,-8).rotation.x=-Math.PI/2;
+    add(new THREE.BoxGeometry(21,11,3),wall,0,5,-10);add(new THREE.BoxGeometry(7,14,4),stone,-10,7,-10.5);add(new THREE.BoxGeometry(7,14,4),stone,10,7,-10.5);
+    for(const [x,y,s] of [[0,12,5],[-10,14,3.8],[10,14,3.8]]){const r=add(new THREE.ConeGeometry(s,4,4),roof,x,y,-10);r.rotation.y=Math.PI/4;}
+    for(const x of [-10,-6,-2,2,6,10])for(const y of [3.4,7.3,11.1]){add(new THREE.BoxGeometry(1.15,2.25,.18),black,x,y,-8.35);add(new THREE.BoxGeometry(.83,1.85,.12),red,x,y,-8.22);}
+    add(new THREE.BoxGeometry(2.4,4.8,.35),black,0,2.4,-8);add(new THREE.BoxGeometry(.05,3.9,.08),red,.55,2.4,-7.76);
+    const lights=[new THREE.PointLight(0x9e1116,1.9,14)];lights[0].position.set(0,3,-6.5);scene.add(lights[0]);
+    for(const x of [-7,7]){const l=new THREE.PointLight(0x8f080a,1.1,10);l.position.set(x,7,-7.6);scene.add(lights[lights.push(l)-1]);}
+    const shadow=new THREE.Group();const cloak=add(new THREE.ConeGeometry(.72,2.5,7),black,5.7,7.1,-8.9);const head=add(new THREE.SphereGeometry(.27,8,6),black,5.7,8.55,-8.9);shadow.add(cloak,head);scene.add(shadow);
+    const dustGeo=new THREE.BufferGeometry(),count=240,points=new Float32Array(count*3);for(let i=0;i<count;i++){points[i*3]=(Math.random()-.5)*48;points[i*3+1]=Math.random()*20;points[i*3+2]=-Math.random()*40;}dustGeo.setAttribute('position',new THREE.BufferAttribute(points,3));const dust=new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0x9d8c81,size:.045,transparent:true,opacity:.35,depthWrite:false}));scene.add(dust);
+    this.menuScene=scene;this.menuCamera=camera;this.menuShadow=shadow;this.menuCloak=cloak;this.menuLights=lights;this.menuDust=dust;this.menuTime=0;this.figureAt=10+Math.random()*12;this.figureBack=0;this.nextCane=12;
+  }
+  setDeviceMode(mode){this.controlMode=mode==='mobile'?'mobile':'desktop';this.input.setMode(this.controlMode);}
+  async startNew(difficulty='medium'){
+    this.audio.unlock();this.audio.resume();this.difficulty=difficulty;this.day=1;this.remaining=DAY_LENGTH;this.health=100;this.inventory=[];this.collectedItems=[];this.droppedItems=[];this.flags={librarySolved:false,tunnelDrained:false,frequencySolved:false,powerRestored:false};this.playerHidden=false;this.hiddenSpot=null;
+    this._beginWorld();this.mode='loading';this.ui.showLoading('THE HOUSE IS WAKING UP...',.1);await this._loadRequiredAssets();this.mode='playing';this.running=true;
+    this.ui.showHUD();this.ui.setInventory(this.inventory,ITEM_NAMES);this.ui.setFlashlight(true);this.ui.setDay(this.day,this.remaining);if(this.difficulty==='practice')this.ui.setTimer(Infinity);
+    this.ui.toast('You are alone. Listen before you move.',3200);this.save(false);this.ui.refreshContinue();this._updateObjective();
+  }
+  async resumeSave(){
+    const data=SaveSystem.read();if(!data){return this.startNew(this.difficulty);}
+    this.difficulty=data.difficulty||this.difficulty;this.audio.unlock();this.audio.resume();this._beginWorld();this.mode='loading';this.ui.showLoading('RETURNING TO YOUR LAST SOUND...',.12);await this._loadRequiredAssets();
+    this.day=Math.max(1,Math.min(3,data.day||1));this.remaining=Math.min(DAY_LENGTH,Math.max(0,data.remaining??DAY_LENGTH));this.health=data.health??100;
+    this.inventory=Array.isArray(data.inventory)?data.inventory.slice(0,5):[];this.collectedItems=data.collectedItems||[];this.flags={...this.flags,...data.flags};this.droppedItems=data.droppedItems||[];
+    for(const item of this.world.interactables.filter(o=>o.kind==='item'))if(this.collectedItems.includes(item.id)){item.active=false;item.mesh.visible=false;}
+    this.player.position.set(data.player?.x??0,0,data.player?.z??6);
+    for(const d of this.droppedItems){if(d.id==='granny_weapon'){this.world.grannyWeapon.position.set(d.x,0,d.z);this.world.grannyWeapon.mesh.visible=true;this.world.grannyWeapon.active=true;this.ai?.returnWeapon(this.world.grannyWeapon.position);}else this.world._addItem(d.id,d.name,d.description,d.x,0,d.z);}
+    this.mode='playing';this.running=true;this.ui.showHUD();this.ui.setInventory(this.inventory,ITEM_NAMES);this.ui.setDay(this.day,this.remaining);if(this.difficulty==='practice')this.ui.setTimer(Infinity);this._updateObjective();this.ui.toast('You are back where the silence ended.',2500);
+  }
+  _beginWorld(){
+    if(this.menuScene){this._disposeScene(this.menuScene);this.menuScene=null;}this.scene=new THREE.Scene();this.scene.background=new THREE.Color(0x080707);this.scene.fog=new THREE.FogExp2(0x0a0807,.018);
+    this.camera=new THREE.PerspectiveCamera(76,window.innerWidth/window.innerHeight,.08,115);this.camera.rotation.order='YXZ';this.camera.position.set(0,1.66,6);this.scene.add(this.camera);
+    this.scene.add(new THREE.HemisphereLight(0x65727a,0x080606,.3));const moon=new THREE.DirectionalLight(0x859099,.34);moon.position.set(-18,22,12);moon.castShadow=true;this.scene.add(moon);this.scene.add(new THREE.AmbientLight(0x2c2825,.48));
+    this.world=new MansionWorld(this.scene);this.ai=new GrannyAI(this.world,this.audio,msg=>this.ui.toast(msg,2400));this.player.position.set(0,0,6);this.input.yaw=0;this.input.pitch=0;this.camera.position.set(0,1.66,6);
+    const light=new THREE.SpotLight(0xd6dce1,4.1,25,Math.PI/7,.52,1.4);light.target.position.set(0,0,-5);this.camera.add(light,light.target);this.flashlight=light;this.flashlightOn=true;
+    this._createHands();this._configureTraps();this.world.worldFlags=this.flags;
+    for(const route of this.world.interactables.filter(o=>o.kind==='route'))route.canEscape=()=>this._canEscape(route.id);
+    this._quality();this.clock.start();
+  }
+  _createHands(){
+    const group=new THREE.Group(),skin=new THREE.MeshStandardMaterial({color:0x9c755f,roughness:.82}),sleeve=new THREE.MeshStandardMaterial({color:0x191817,roughness:1});
+    for(const side of [-1,1]){const hand=new THREE.Group(),palm=new THREE.Mesh(new THREE.BoxGeometry(.23,.27,.12),skin);palm.position.y=.1;hand.add(palm);for(let i=0;i<4;i++){const finger=new THREE.Mesh(new THREE.CapsuleGeometry(.033,.12,3,6),skin);finger.position.set(-.078+i*.052,.29,.005);hand.add(finger);}const cuff=new THREE.Mesh(new THREE.CylinderGeometry(.105,.12,.32,8),sleeve);cuff.rotation.x=Math.PI/2;cuff.position.z=.16;hand.add(cuff);hand.position.set(side*.34,-.37,-.62);group.add(hand);}
+    this.camera.add(group);this.hands=group;
+  }
+  _configureTraps(){const n=this.difficulty==='practice'?0:Math.min(6,(DIFFICULTY[this.difficulty]?.traps||4)+this.day-1);this.world.traps.forEach((t,i)=>{t.active=i<n;t.armed=t.active;t.mesh.visible=t.active;});}
+  async _loadRequiredAssets(){
+    this.ui.showLoading('LOADING THE HOUSE...',.2);
+    if(DIFFICULTY[this.difficulty]?.granny){const granny=await this.world.loadGranny(p=>this.ui.showLoading('SHE IS COMING...',.2+p*.65));this.ai.attach(granny);}
+    this.ui.showLoading('READY. DO NOT RUN.',1);await new Promise(r=>setTimeout(r,180));this.ui.hideLoading();
+  }
+  _animate(){
+    requestAnimationFrame(()=>this._animate());const dt=Math.min(this.clock.getDelta(),.05);this.elapsed+=dt;
+    if(this.mode==='menu'&&this.menuScene){this.menuTime+=dt;this.menuCamera.position.x=Math.sin(this.menuTime*.12)*.5;this.menuCamera.position.y=4.4+Math.sin(this.menuTime*.25)*.08;this.menuCamera.lookAt(.15*Math.sin(this.menuTime*.08),3.5,-10);this.menuDust.rotation.y+=dt*.003;this.menuLights.forEach((l,i)=>{l.intensity=(i===0?1.6:1.1)+Math.sin(this.menuTime*(4+i))*0.1+(Math.random()<.012?-.7:0);});if(this.menuShadow&&this.menuTime>this.figureAt){this.menuShadow.visible=false;this.figureBack=this.menuTime+.6;this.figureAt=this.menuTime+13+Math.random()*14;}if(this.menuShadow&&!this.menuShadow.visible&&this.menuTime>this.figureBack)this.menuShadow.visible=true;this.menuCloak.rotation.z=Math.sin(this.menuTime*.65)*.035;if(this.audio.started&&this.menuTime>this.nextCane){Math.random()<.5?this.audio.caneTap():this.audio.whisper();this.nextCane=this.menuTime+14+Math.random()*12;}this.renderer.render(this.menuScene,this.menuCamera);return;}
+    if(this.scene&&this.camera){if(this.mode==='playing'&&this.running&&!document.hidden)this._update(dt);this.world?.animate(dt,this.elapsed);this.renderer.render(this.scene,this.camera);}
+  }
+  _update(dt){
+    if(this.difficulty!=='practice'){if(this.remaining>0)this.remaining=Math.max(0,this.remaining-dt);this.ui.setTimer(this.remaining);if(this.remaining<=0){this._endDay();return;}}else this.ui.setTimer(Infinity);
+    this._updatePlayer(dt);this._updateInteractions();this._updateTraps(dt);this.ai?.update(dt,this);this._updateGrannyProximity();this.noiseLevel=Math.max(0,this.noiseLevel-dt*.22);this.ui.setHealth(this.health);this.ui.setZone(this.world.getZone(this.player.position.x,this.player.position.z));this.ui.setNoise(this.noiseLevel);
+    if(this.elapsed-(this.lastAutoSave||0)>18){this.lastAutoSave=this.elapsed;this.save(false);}
+    if(this.hands){this.hands.position.y=(this.playerMoving?Math.sin(this.elapsed*10)*.02:Math.sin(this.elapsed*1.5)*.005)-(this.playerHidden?.16:0);}
+  }
+  _updatePlayer(dt){
+    if(this.puzzle){if(this.input.consume('pause'))this._closePuzzle();return;}
+    const move=this.input.movement();this.playerMoving=move.moving;
+    const running=this.input.actions.run&&!this.crouched;const speed=(this.crouched?1.3:running?4.2:2.45)*(this.slowed>0?.55:1);this.slowed=Math.max(0,this.slowed-dt);
+    if(this.input.consume('crouch')){this.crouched=!this.crouched;this.ui.toast(this.crouched?'YOU LOWER YOUR BREATH.':'YOU STAND UP.',1100);}
+    if(this.input.consume('flashlight')){this.flashlightOn=!this.flashlightOn;this.flashlight.visible=this.flashlightOn;this.ui.setFlashlight(this.flashlightOn);this._makeNoise(this.player.position.clone(),2,'switch');}
+    if(this.input.consume('inventory'))this.ui.toggleInventory();
+    if(this.input.consume('pause')){if(!document.getElementById('inventory-panel').classList.contains('hidden'))this.ui.toggleInventory(false);else this.pause();}
+    if(this.input.consume('interact')){if(this.playerHidden)this.leaveHide();else this._interact();}
+    if(this.playerHidden){this.camera.position.set(this.player.position.x,1.2,this.player.position.z);return;}
+    if(move.moving){const f=new THREE.Vector3(-Math.sin(this.input.yaw),0,-Math.cos(this.input.yaw)),r=new THREE.Vector3(Math.cos(this.input.yaw),0,-Math.sin(this.input.yaw));const dir=f.multiplyScalar(move.forward).add(r.multiplyScalar(move.strafe)).normalize();const nx=this.player.position.x+dir.x*speed*dt,nz=this.player.position.z+dir.z*speed*dt;let moved=false;if(this.world.canMove(nx,this.player.position.z)){this.player.position.x=nx;moved=true;}if(this.world.canMove(this.player.position.x,nz)){this.player.position.z=nz;moved=true;}if(moved){this.lastFootstep-=dt;if(this.lastFootstep<=0){this.lastFootstep=running?.29:this.crouched?.85:.52;const radius=this.crouched?3.8:running?22:10;this._makeNoise(this.player.position.clone(),radius,'footstep');this.audio.footstep('wood',running);}}}
+    this.camera.position.set(this.player.position.x,this.crouched?1.05:1.66,this.player.position.z);this.camera.rotation.order='YXZ';this.camera.rotation.y=this.input.yaw;this.camera.rotation.x=this.input.pitch;
+  }
+  _updateInteractions(){if(this.playerHidden){this.nearby=null;this.ui.setInteraction('[E / USE] LEAVE HIDING PLACE');return;}this.nearby=this.world.getInteractable(this.player.position.clone().add(new THREE.Vector3(0,1,0)),this.input.yaw);const o=this.nearby;this.ui.setInteraction(o?'[E] '+(o.kind==='item'?'PICK UP '+o.name:o.kind==='hide'?'HIDE IN '+o.name:o.kind==='trap'?'DISARM '+o.name:o.kind==='decoy'?'TRIGGER '+o.name:o.name):'');}
+  _interact(){
+    const o=this.nearby;if(!o){this._makeNoise(this.player.position.clone(),2,'small');return;}
+    if(o.kind==='item'){if(this.inventory.length>=5){this.ui.toast('YOUR POCKETS ARE FULL.',1500);return;}this.inventory.push(o.id);if(!this.collectedItems.includes(o.id))this.collectedItems.push(o.id);o.active=false;o.mesh.visible=false;this.audio.pickup();this._makeNoise(this.player.position.clone(),5,'pickup');this.ui.setInventory(this.inventory,ITEM_NAMES);this._updateObjective();return;}
+    if(o.kind==='door'){if(o.key&&!this.inventory.includes(o.key)){this.ui.toast('LOCKED. NEED '+(ITEM_NAMES[o.key]||o.key),1800);return;}o.openDoor();this.audio.creak();this._makeNoise(this.player.position.clone(),8,'door');return;}
+    if(o.kind==='hide'){this.enterHide(o);return;}
+    if(o.kind==='route'){if(this._canEscape(o.id))this._escape(o);else this.ui.toast('YOU ARE MISSING AN ITEM OR A PUZZLE CLUE.',1800);return;}
+    if(o.kind==='trap'){if(!o.armed){this.ui.toast('TRAP ALREADY DISABLED.',1200);return;}this.disarming={trap:o,time:0};this.ui.toast('HOLD STILL. DISARMING...',1300);return;}
+    if(o.kind==='decoy'){this._makeNoise(o.position.clone(),o.radius,'decoy',o.id);this.audio.creak();this.ui.toast('A SOUND DRAWS HER AWAY.',1400);return;}
+    if(o.kind==='device'){this._device(o);return;}
+    if(o.kind==='puzzle'){this._openPuzzle(o);return;}
+    if(o.id==='granny_weapon'){if(this.ai?.state!=='stunned'){this.ui.toast('SHE IS STILL AWAKE.',1400);return;}if(this.inventory.length<5&&this.ai.removeWeapon()){this.inventory.push('granny_weapon');o.mesh.visible=false;o.active=false;this.ui.setInventory(this.inventory,ITEM_NAMES);}return;}
+  }
+  _device(o){if(o.used||!this.inventory.includes(o.requiredItem)||!this.ai?.enabled){this.ui.toast('THE DEVICE IS NOT READY.',1500);return;}if(this.ai.model.position.distanceTo(this.player.position)>19){this.ui.toast('SHE IS TOO FAR AWAY. MAKE A SOUND.',1500);return;}o.used=true;this.ai.stun(o.duration);this.world.grannyWeapon.position.copy(this.ai.model.position);this.world.grannyWeapon.mesh.visible=true;this.world.grannyWeapon.active=true;this._makeNoise(this.player.position.clone(),28,'machine');}
+  _openPuzzle(o){
+    const defs={sound:{title:'THE FREQUENCY LOCK',eyebrow:'SOUND LABORATORY',copy:'Repeat the signal: LOW, HIGH, MID.',pattern:[1,3,2],keys:['LOW','MID','HIGH','SIGNAL'],flag:'frequencySolved'},cipher:{title:"THE LISTENER'S INDEX",eyebrow:'FORGOTTEN LIBRARY',copy:'Repeat the page marks: III, I, IV.',pattern:[3,1,4],keys:['I','II','III','IV'],flag:'librarySolved'},pump:{title:'THE FLOOD GATE',eyebrow:'UNDERGROUND TUNNELS',copy:'Turn the valves: II, I, III.',pattern:[2,1,3],keys:['I','II','III','IV'],flag:'tunnelDrained'}}[o.puzzleType];
+    if(!defs){this.ui.toast('NOTHING ELSE MOVES HERE.',1200);return;}if(defs.flag==='librarySolved'&&!this.inventory.includes('cipher')||defs.flag==='tunnelDrained'&&!this.inventory.includes('valve_wheel')||defs.flag==='frequencySolved'&&(!this.inventory.includes('fuse')||!this.inventory.includes('copper_wire'))){this.ui.toast('YOU ARE MISSING A REQUIRED ITEM.',1600);return;}
+    this.puzzle={object:o,spec:defs,sequence:[]};document.exitPointerLock?.();this.ui.showPuzzle(defs,()=>{const i=this.ui.lastPuzzleInput;const at=this.puzzle.sequence.length;this.puzzle.sequence.push(i);this.audio.puzzle();if(i!==defs.pattern[at]){this.puzzle.sequence=[];this.ui.puzzleFeedback('WRONG ORDER. TRY AGAIN.');this._makeNoise(this.player.position.clone(),12,'puzzle');}else if(this.puzzle.sequence.length===defs.pattern.length){this.flags[defs.flag]=true;if(defs.flag==='frequencySolved')this.flags.powerRestored=true;o.active=false;o.mesh.visible=false;this._removeItem(defs.flag==='librarySolved'?'cipher':defs.flag==='tunnelDrained'?'valve_wheel':'copper_wire');this.ui.puzzleFeedback('THE MECHANISM CLICKS OPEN.');this._makeNoise(this.player.position.clone(),25,'machine');this.save(false);this._updateObjective();setTimeout(()=>this._closePuzzle(),1000);}},()=>this._closePuzzle());
+  }
+  _closePuzzle(){this.puzzle=null;this.ui.hidePuzzle();if(this.mode==='playing'&&this.controlMode==='desktop')this.input.requestLock();}
+  _removeItem(id){const i=this.inventory.indexOf(id);if(i>=0)this.inventory.splice(i,1);this.ui.setInventory(this.inventory,ITEM_NAMES);}
+  _updateTraps(dt){
+    for(const t of this.world.traps){if(!t.active||!t.armed)continue;if(Math.hypot(t.position.x-this.player.position.x,t.position.z-this.player.position.z)<.63){t.armed=false;this.health=Math.max(0,this.health-t.damage);this.slowed=6;this.noiseLevel=1;this.audio.alert();this._makeNoise(this.player.position.clone(),28,'trap');this.ui.toast('SNAP! SHE HEARD IT.',2000);if(this.health<=0)this.onCaught(this.player.position.clone());}}
+    if(this.disarming){const d=this.disarming;d.time+=dt;if(Math.hypot(d.trap.position.x-this.player.position.x,d.trap.position.z-this.player.position.z)>2.6){this.disarming=null;return;}if(d.time>2.4){d.trap.armed=false;d.trap.active=false;d.trap.mesh.visible=false;this.disarming=null;this.ui.toast('TRAP DISARMED.',1200);}}
+  }
+  _updateGrannyProximity(){if(!this.ai?.enabled||!this.ai.model||this.ai.state==='stunned'||this.ai.state==='weaponSearch')return;const d=this.ai.model.position.distanceTo(this.player.position);this.ui.setThreat(d<5?'HIGH':d<11?'LOW':'QUIET');}
+  _makeNoise(position,radius,kind,sourceId=null){const now=performance.now()/1000;this.lastPlayerNoiseAt=now;this.noiseLevel=Math.max(this.noiseLevel,Math.min(1,radius/25));this.ai?.hear({position,radius,kind,sourceId,time:now,difficulty:this.difficulty},this.playerHidden);}
+  _canEscape(id){if(id==='main-gate')return this.inventory.includes('gate_key');if(id==='freight-elevator')return this.inventory.includes('fuse')&&this.inventory.includes('elevator_crank')&&this.flags.powerRestored;if(id==='rooftop')return this.inventory.includes('flare')&&this.inventory.includes('lighter');if(id==='secret-passage')return this.flags.librarySolved;return this.flags.tunnelDrained;}
+  _escape(o){this.mode='ending';this.running=false;this.audio.sting();this.ui.showEnding(true,o.name,'You escaped the mansion. The house has lost your voice — for now.');SaveSystem.clear();}
+  _routeHint(){return 'You are missing an item or a puzzle clue for this exit.';}
+  enterHide(spot){this.playerHidden=true;this.hiddenSpot=spot;this.player.position.set(spot.position.x,0,spot.position.z);this.ui.toast('HIDDEN. HOLD YOUR BREATH.',1300);this._makeNoise(this.player.position.clone(),1,'small');}
+  leaveHide(){this.playerHidden=false;this.hiddenSpot=null;this.ui.toast('YOU LEAVE YOUR HIDING PLACE.',1200);this._makeNoise(this.player.position.clone(),4,'footstep');}
+  onFoundHidden(){if(!this.playerHidden)return;this.playerHidden=false;this.hiddenSpot=null;this.onCaught(this.player.position.clone());}
+  _updateObjective(){let text='Explore the mansion. Find one of the five ways out.';if(this.inventory.includes('gate_key'))text='The Iron Gate Key may open the main gate.';else if(!this.flags.librarySolved)text='Search the mansion. The forgotten library hides a way out.';else text='The secret passage is open. Find the exit marker.';if(this.flags.powerRestored)text='The sound machine has power. Find the freight elevator.';this.ui.setObjective(text);}
+  _updateGrannyWeapon(){if(this.ai?.model&&this.world?.grannyWeapon){this.world.grannyWeapon.position.copy(this.ai.model.position);}}
+  onCaught(position,fromTimer=false){
+    if(this.mode!=='playing')return;if(fromTimer){this.playerHidden=false;this.hiddenSpot=null;}this.puzzle=null;this.ui.hidePuzzle();this.audio.caught();this._dropInventory(position);if(this.day>=3){this._badEnding();return;}
+    this.day++;this.remaining=DAY_LENGTH;this.health=100;this.playerHidden=false;this.player.position.set(0,0,6);this.crouched=false;this._configureTraps();if(this.ai?.model){this.ai.model.position.set(3,0,31);this.ai.state='patrol';this.ai.weaponRemoved=false;this.ai.weaponCarried=false;this.ai.enabled=this.difficulty!=='practice';}
+    this.ui.setDay(this.day,this.remaining);this.ui.setInventory(this.inventory,ITEM_NAMES);this.ui.toast('YOU WOKE UP AGAIN. YOUR ITEMS ARE STILL HERE.',2600);this.save(false);
+  }
+  _endDay(){if(this.day>=3){this._dropInventory(this.player.position.clone());this._badEnding();}else this.onCaught(this.player.position.clone(),true);}
+  _dropInventory(position){const p=position||this.player.position;const list=this.inventory.splice(0);for(let i=0;i<list.length;i++){const id=list[i],name=ITEM_NAMES[id]||id,x=p.x+(i%3-1)*.8,z=p.z+Math.floor(i/3)*.8;this.droppedItems.push({id,name,description:'Dropped after capture. It has not been destroyed.',x,z});if(id==='granny_weapon'){this.world.grannyWeapon.position.set(x,0,z);this.world.grannyWeapon.mesh.visible=true;this.world.grannyWeapon.active=true;}else this.world._addItem(id,name,'Dropped after capture.',x,0,z);}this.ui.setInventory(this.inventory,ITEM_NAMES);}
+  useItem(id){if(!this.inventory.includes(id))return;if(id==='granny_weapon'){const p=this.player.position.clone();this.ai?.returnWeapon(p);this.world.grannyWeapon.position.copy(p);this.world.grannyWeapon.mesh.visible=true;this.world.grannyWeapon.active=true;this._removeItem(id);this._makeNoise(p,16,'metal');return;}this.ui.toast((ITEM_NAMES[id]||id)+' MAY HELP WITH AN ESCAPE.',1300);}
+  dropItem(id){const i=this.inventory.indexOf(id);if(i<0)return;this.inventory.splice(i,1);const p=this.player.position.clone();this.world._addItem(id,ITEM_NAMES[id]||id,'Dropped by the player.',p.x,0,p.z);this.droppedItems.push({id,name:ITEM_NAMES[id]||id,description:'Dropped by the player.',x:p.x,z:p.z});this.ui.setInventory(this.inventory,ITEM_NAMES);this._makeNoise(p,8,'drop');}
+  async _badEnding(){
+    if(this.mode==='ending')return;this.mode='ending';this.running=false;this.audio.sting();document.exitPointerLock?.();this.ui.showLoading('SOMETHING ELSE IS COMING...',.45);
+    const granny=this.world.downgradeGrannyForEnding();granny.position.set(2.5,0,11.2);if(this.ai){this.ai.model=granny;this.ai.enabled=false;}
+    const grandpa=await this.world.loadGrandpa();const cage=await this.world.loadRitualCage();this.ui.hideLoading();this.ui.showCinematic('BAHUT DER KAR DI... AB ISE MERE PAAS LE AAO.');
+    const from=this.camera.position.clone(),start=performance.now();await new Promise(resolve=>{const step=()=>{const t=Math.min(1,(performance.now()-start)/8500),e=t*t*(3-2*t);this.camera.position.lerpVectors(from,new THREE.Vector3(4.2,2.55,20),Math.min(1,t*1.15));this.camera.lookAt(0,1,9+e*5.7);grandpa.position.set(-.25*e,0,9+e*5.8);grandpa.userData.animationMixer?.update(1/60);cage.visible=t>.45;if(t>.65)this.ui.setCinematicText('THE BELL RINGS BENEATH THE HOUSE...');if(t<1)requestAnimationFrame(step);else resolve();};requestAnimationFrame(step);});
+    this.ui.hideCinematic();this.ui.showEnding(false,'YOU BECAME THE NEXT VOICE','Your voice will never leave this mansion.');SaveSystem.clear();
+  }
+  pause(){if(this.mode!=='playing')return;this.mode='paused';this.running=false;document.exitPointerLock?.();this.ui.showPause();this.save(false);}
+  resume(){if(this.mode!=='paused')return;this.mode='playing';this.running=true;this.clock.start();this.audio.resume();this.ui.hidePause();if(this.controlMode==='desktop')this.input.requestLock();}
+  save(showToast=true){if(!this.world||!['playing','paused','puzzle'].includes(this.mode))return;const ok=SaveSystem.write({day:this.day,remaining:this.remaining,health:this.health,inventory:this.inventory,collectedItems:this.collectedItems,flags:this.flags,player:{x:this.player.position.x,z:this.player.position.z},droppedItems:this.droppedItems,difficulty:this.difficulty,controlMode:this.controlMode});if(showToast)this.ui.toast(ok?'NIGHT SAVED.':'SAVE FAILED — STORAGE MAY BE FULL.',1500);this.ui.refreshContinue();return ok;}
+  setOptions({volume,quality,sensitivity}){if(volume!=null){this.userVolume=volume;this.audio.setVolume(volume);}if(quality)this.quality=quality;if(sensitivity!=null){this.sensitivity=sensitivity;this.input.sensitivity=sensitivity;}SaveSystem.writeSettings({volume:this.userVolume*100,quality:this.quality,sensitivity:this.sensitivity*100});this._quality();}
+  returnToMenu(){this.save(false);this.mode='menu';this.running=false;document.exitPointerLock?.();this._disposeScene(this.scene);this.scene=null;this.world=null;this.ai=null;this.ui.showMenu();this._createMenuScene();}
+  restart(){SaveSystem.clear();this.mode='menu';this.running=false;this._disposeScene(this.scene);this.scene=null;this.world=null;this.ai=null;this.ui.showMenu();this._createMenuScene();}
+  _disposeScene(scene){if(!scene)return;scene.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){const a=Array.isArray(o.material)?o.material:[o.material];a.forEach(m=>m.dispose());}});}
+}
