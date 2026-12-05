@@ -60,7 +60,7 @@ checks = {
     "AI navigation ignores door panels but opens doors": "canMoveForAI(x,z" in world and "this.doorPanels.has(mesh)" in world and "this.doorPanels.add(panel)" in world,
     "detailed mansion art pass": "_buildArchitecturalDetails" in world and "stained-glass window" in world,
     "lazy-loaded trap models": "loadTrapModel(t)" in game and "trapDistance<18" in game,
-    "Granny attack animation binding": "grannyAttack" in (ROOT / "src/systems/assets.js").read_text(encoding="utf-8") and "['attack',ASSETS.grannyAttack]" in world,
+    "Granny attack animation binding": "grannyAttack" in (ROOT / "src/systems/assets.js").read_text(encoding="utf-8") and "attack:ASSETS.grannyAttack" in world,
     "fair attack wind-up": "attackRemaining=.95+Math.random()*.65" in ai and "distance<1.5&&Math.random()<.16" not in ai,
     "third-person dragged-player ending": "loadCarriedPlayer" in world and "this.world.loadCarriedPlayer()" in game and "cameraOffset" in game,
     "sequential ending asset loads": "const grandpa=await this.world.loadGrandpa()" in game and "Promise.all([this.world.loadGrandpa()" not in game,
