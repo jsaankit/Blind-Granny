@@ -2,30 +2,44 @@
 
 A first-person 3D sound-survival horror browser game.
 
-## Source
+## Repositories
+- Game source: this repository, `jsaankit/Blind-Granny`.
+- User-supplied character, animation, prop and audio library: [`jsaankit/hush`](https://github.com/jsaankit/hush).
 
-This is the game-source repository. User-owned character, animation, prop and audio archives remain in [jsaankit/hush](https://github.com/jsaankit/hush) and are loaded selectively at runtime from raw GitHub asset URLs.
+The game references selected individual FBX/GLB assets from the asset library and loads them on demand. ZIP archives remain in the asset library; they are not extracted or bundled by this project.
 
 ## Run locally
 
+Requirements: a recent Python 3, Node.js 20+ for validation, and a modern browser with WebGL 2.
+
 ```bash
-python3 -m http.server 4173
+npm run check
+npm run serve
 ```
 
-Open http://localhost:4173. The game uses browser ES modules, WebGL 2 and Three.js from jsDelivr.
-
-## Host on Vercel
-
-Import this repository into Vercel. Use the **Other** framework preset, leave build command empty, and use `.` as the output directory. The app is a static site with `index.html` at the root.
+Open http://localhost:4173. The game uses browser ES modules and Three.js from jsDelivr. The browser also needs HTTPS access to raw.githubusercontent.com for the optional character/prop assets.
 
 ## Controls
 
-Choose Desktop or Mobile from the start screen; the game never auto-detects the control scheme. Desktop: WASD, mouse, E, Shift, Ctrl, F, Tab and Esc. Mobile: on-screen joystick and action buttons.
+Choose Desktop or Mobile from the start screen; the game never auto-detects a control scheme.
 
-## Current build
+- Desktop: WASD/arrows to move, mouse to look, E to interact, Shift to run, C/Ctrl to crouch, F flashlight, I/Tab inventory, Esc pause.
+- Mobile: on-screen movement pad, drag-look area and touch action buttons.
 
-See [GAMEPLAY.md](GAMEPLAY.md), [ASSET_REGISTER.md](ASSET_REGISTER.md), [CHANGELOG.md](CHANGELOG.md), and [LICENSE-THIRD-PARTY.md](LICENSE-THIRD-PARTY.md).
+## Game scope
 
-## Important
+Three survival days, 15 active minutes per day (Practice mode has no timer and no Granny), four difficulty choices, a five-zone connected mansion, sound-reactive Granny AI, hiding, inventory, puzzles, traps, distractions, three knockout devices, five escape routes and a Day 3 Grandpa ending.
 
-The source includes a procedural mansion blockout and procedural hand/weapon placeholders. FBX/GLB assets are loaded lazily from the separate user asset repository. External CDN loading and live 3D gameplay must be verified on the intended browsers before release.
+See [GAMEPLAY.md](GAMEPLAY.md), [ASSET_REGISTER.md](ASSET_REGISTER.md), [CHANGELOG.md](CHANGELOG.md), [GITHUB_SETUP.md](GITHUB_SETUP.md), and [LICENSE-THIRD-PARTY.md](LICENSE-THIRD-PARTY.md).
+
+## Current limitations
+
+This is an early playable systems foundation, not a finished photorealistic release. The mansion is currently a procedural blockout. Character and selected trap/cage imports are configured for lazy loading but must still be visually verified on target browsers. ZIP packs for the mansion, furniture, first-person hands, player model, weapon and sound effects have not been extracted. First-person hands and several sound effects currently use procedural implementations. Recorded character voices, final score, detailed environment art, full third-person player animation and real-device playtesting remain outstanding.
+
+## Vercel
+
+Import this repository into Vercel. Select **Other**, leave the build command empty, and use `.` as the output directory. `index.html` is the root entry point. Do not treat a deployment URL as tested until the game has been opened and played on target devices.
+
+## License
+
+Before public or commercial release, verify the exact license and attribution requirements for each user-supplied model, animation, sound and environment pack. Repository access does not grant redistribution rights.
