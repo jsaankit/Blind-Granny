@@ -58,6 +58,8 @@ checks = {
     "third-person dragged-player ending": "loadCarriedPlayer" in world and "this.world.loadCarriedPlayer()" in game and "cameraOffset" in game,
     "sequential ending asset loads": "const grandpa=await this.world.loadGrandpa()" in game and "Promise.all([this.world.loadGrandpa()" not in game,
     "heartbeat and surface-aware audio": "heartbeatLevel" in game and "zone.includes('TUNNEL')?'stone':'wood'" in game,
+    "persistent mansion state": "worldState" in game and "openDoors" in game and "spentTraps" in game and "usedDevices" in game,
+    "weapon search persists after capture": "droppedWeapon" in game and "this.ai.state=droppedWeapon?'weaponSearch':'patrol'" in game,
 }
 for label, ok in checks.items():
     if not ok: fail(f"missing core gameplay contract: {label}")
