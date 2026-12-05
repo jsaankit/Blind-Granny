@@ -19,8 +19,11 @@ function eventTarget() {
 
 const fakeWindow = eventTarget();
 const fakeDocument = eventTarget();
+const runButton = eventTarget();
+runButton.dataset = { action: 'run' };
+runButton.setPointerCapture = pointerId => { runButton.capturedPointerId = pointerId; };
 fakeDocument.getElementById = () => null;
-fakeDocument.querySelectorAll = () => [];
+fakeDocument.querySelectorAll = selector => selector === '[data-action]' ? [runButton] : [];
 fakeDocument.hidden = false;
 fakeDocument.pointerLockElement = null;
 globalThis.window = fakeWindow;
@@ -56,10 +59,16 @@ assert.equal(input.actions.run, false, 'blur should release run');
 assert.equal(input.movement().moving, false, 'blur should release movement');
 assert.equal(input.keys.size, 0, 'blur should clear held keys');
 
+runButton.dispatch('pointerdown', { pointerId: 9, preventDefault() {} });
+assert.equal(runButton.capturedPointerId, 9, 'touch run should capture its pointer');
+assert.equal(input.actions.run, true, 'touch run should begin on press');
+runButton.dispatch('pointerup');
+assert.equal(input.actions.run, false, 'touch run should stop on release');
+
 key('keydown', 'KeyD');
 fakeDocument.hidden = true;
 fakeDocument.dispatch('visibilitychange');
 assert.equal(input.movement().moving, false, 'hidden tab should clear held movement');
 assert.equal(input.keys.size, 0, 'hidden tab should clear held keys');
 
-console.log('PASS: Ctrl/C crouch, Ctrl+C chord, and focus-loss input cleanup');
+console.log('PASS: Ctrl/C crouch, Ctrl+C chord, focus-loss cleanup, and captured touch-run release');
