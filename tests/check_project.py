@@ -42,6 +42,7 @@ if 'src="./src/main.js"' not in html: fail("browser entry module not linked")
 game = sources.get(ROOT / "src/game/game.js", "")
 ai = sources.get(ROOT / "src/game/grannyAI.js", "")
 world = sources.get(ROOT / "src/game/world.js", "")
+pathfinder = sources.get(ROOT / "src/game/pathfinding.js", "")
 checks = {
     "15-minute day timer": "const DAY_LENGTH=15*60" in game or "const DAY_LENGTH = 900" in game,
     "Practice mode without Granny": "practice" in game and "granny:false" in game,
@@ -53,6 +54,9 @@ checks = {
     "manual device selection": "setDeviceMode" in game,
     "Ctrl/C crouch and focus-loss input cleanup": "ControlLeft" in (ROOT / "src/systems/input.js").read_text(encoding="utf-8") and "_clearHeldInput" in (ROOT / "src/systems/input.js").read_text(encoding="utf-8"),
     "touch action pointer capture": "button.setPointerCapture?.(e.pointerId)" in (ROOT / "src/systems/input.js").read_text(encoding="utf-8"),
+    "A* pathfinder and diagonal corner safety": "export function findPath2D" in pathfinder and "if (dx && dz)" in pathfinder and "if (!walkable({ x: current.x + dx, z: current.z })" in pathfinder,
+    "Granny follows collision-aware routes": "findPath2D(" in ai and "this.world.canMoveForAI" in ai and "this.routeEnd" in ai,
+    "AI navigation ignores door panels but opens doors": "canMoveForAI(x,z" in world and "this.doorPanels.has(mesh)" in world and "this.doorPanels.add(panel)" in world,
     "detailed mansion art pass": "_buildArchitecturalDetails" in world and "stained-glass window" in world,
     "lazy-loaded trap models": "loadTrapModel(t)" in game and "trapDistance<18" in game,
     "Granny attack animation binding": "grannyAttack" in (ROOT / "src/systems/assets.js").read_text(encoding="utf-8") and "['attack',ASSETS.grannyAttack]" in world,
@@ -88,7 +92,7 @@ required = [
     "src/systems/audio.js", "src/systems/input.js", "src/systems/save.js",
     "README.md", "GAMEPLAY.md", "ASSET_REGISTER.md", "LICENSE-THIRD-PARTY.md",
     "GITHUB_SETUP.md", "vercel.json", "public/assets/README.md", "tests/serve_smoke.py",
-    "tests/input_controller.mjs"
+    "tests/input_controller.mjs", "tests/pathfinding.mjs", "src/game/pathfinding.js"
 ]
 for name in required:
     if not (ROOT / name).is_file(): fail(f"required project file missing: {name}")
