@@ -1,10 +1,11 @@
 import { GameUI } from './game/ui.js';
 import { HushGame } from './game/game.js';
 import { SaveSystem } from './systems/save.js';
+import { installHushAssetBridge } from './systems/asset-bridge.js';
 
 const ui=new GameUI();
 let game;
-try{game=new HushGame(document.getElementById('game-canvas'),ui);ui.bind(game);}
+try{game=new HushGame(document.getElementById('game-canvas'),ui);ui.bind(game);installHushAssetBridge(game);}
 catch(error){console.error('HUSH boot failed:',error);ui.showFatal('THE HOUSE DID NOT OPEN','A 3D rendering error stopped the game. Open the browser console for details.');}
 
 const settings=SaveSystem.settings();
