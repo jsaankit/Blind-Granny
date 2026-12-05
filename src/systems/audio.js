@@ -44,6 +44,7 @@ export class HorrorAudio {
     g.gain.setValueAtTime(gain,this.ctx.currentTime);g.gain.exponentialRampToValueAtTime(0.0001,this.ctx.currentTime+duration);
     src.connect(filter);filter.connect(g);g.connect(this.master);src.start();src.stop(this.ctx.currentTime+duration);
   }
+  preview() { if (!this.ctx) return; this.caneTap(); this.tone(360,.28,'sine',.055,540); setTimeout(()=>this.whisper(),220); }
   startAmbience() {
     if (!this.ctx || this.ambience) return;
     const o=this.ctx.createOscillator(), low=this.ctx.createOscillator(), g=this.ctx.createGain(), filter=this.ctx.createBiquadFilter();

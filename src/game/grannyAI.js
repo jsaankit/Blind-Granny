@@ -13,12 +13,28 @@ export class GrannyAI {
   constructor(world,audio,notify=()=>{}) {
     this.world=world;this.audio=audio;this.notify=notify;this.model=null;this.state='patrol';this.lastHeard=null;this.lastHeardAt=0;this.target=null;this.searchUntil=0;this.searchStep=0;this.patrolIndex=0;this.caneTimer=3;this.stunRemaining=0;this.weaponRemoved=false;this.weaponCarried=false;this.weaponSearchElapsed=0;this.weaponSearchMinimum=12;this.weaponPosition=new THREE.Vector3(4,0,1);this.searchTimer=0;this.attackRemaining=0;this.playerWasHeard=false;this.lastHeardWasPlayer=false;this.decoyMemory=new Map();this.catchCooldown=0;this.route=null;this.routeGoal=null;this.routeEnd=null;this.routeRetryAt=0;this.motionVelocity={x:0,z:0};this.hiddenSearchElapsed=0;
     this.waypoints=[new THREE.Vector3(3,0,31),new THREE.Vector3(4,0,22),new THREE.Vector3(0,0,11),new THREE.Vector3(7,0,3),new THREE.Vector3(28,0,2),new THREE.Vector3(31,0,-6),new THREE.Vector3(0,0,-4),new THREE.Vector3(0,0,-28),new THREE.Vector3(-6,0,-34),new THREE.Vector3(0,0,-18),new THREE.Vector3(-7,0,25),new THREE.Vector3(7,0,32)];
-    this.enabled=false;this.currentAnimation=null;
+    this.enabled=false;this.currentAnimation=null;this.requestedAnimation=null;this.loadingAnimations=new Set();this.unavailableAnimations=new Set();
   }
   attach(model){this.model=model;this.enabled=true;this.route=null;this.routeGoal=null;this.routeEnd=null;this.routeRetryAt=0;this.model.visible=true;this.model.position.set(3,0,31);this.model.rotation.y=Math.PI;this.motionVelocity.x=0;this.motionVelocity.z=0;this._setAnimation('idle');}
   _setAnimation(name){
-    if(!this.model)return;const actions=this.model.userData.animationActions;if(!actions)return;const next=actions[name]||actions.idle;if(!next||this.currentAnimation===name)return;
-    const previous=actions[this.currentAnimation];next.reset();next.enabled=true;next.setLoop(name==='knockout'?THREE.LoopOnce:THREE.LoopRepeat,name==='knockout'?1:Infinity);next.clampWhenFinished=name==='knockout';next.fadeIn(.18);next.play();if(previous&&previous!==next)previous.fadeOut(.18);this.currentAnimation=name;this.model.userData.currentAnimation=name;
+    if(!this.model)return;
+    const actions=this.model.userData.animationActions;if(!actions)return;
+    this.requestedAnimation=name;
+    if(!actions[name]&&name!=='idle'&&this.world.loadGrannyAnimation&&!this.loadingAnimations.has(name)&&!this.unavailableAnimations.has(name)){
+      this.loadingAnimations.add(name);
+      this.world.loadGrannyAnimation(name).then(action=>{
+        this.loadingAnimations.delete(name);
+        if(!action)this.unavailableAnimations.add(name);
+        else if(this.model?.userData?.animationActions?.[name]===action&&this.requestedAnimation===name)this._setAnimation(name);
+      });
+    }
+    const activeName=actions[name]?name:'idle',next=actions[activeName];
+    if(!next||this.currentAnimation===activeName)return;
+    const previous=actions[this.currentAnimation];next.reset();next.enabled=true;
+    next.setLoop(activeName==='knockout'?THREE.LoopOnce:THREE.LoopRepeat,activeName==='knockout'?1:Infinity);
+    next.clampWhenFinished=activeName==='knockout';next.fadeIn(.18);next.play();
+    if(previous&&previous!==next)previous.fadeOut(.18);
+    this.currentAnimation=activeName;this.model.userData.currentAnimation=activeName;
   }
   hear(event,playerHidden=false){
     if(!this.enabled||this.state==='stunned'||this.state==='weaponSearch'||this.state==='searchWeapon')return false;

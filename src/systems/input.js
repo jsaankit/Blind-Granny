@@ -3,6 +3,7 @@ export class InputController {
     this.canvas = canvas;
     this.mode = 'desktop';
     this.sensitivity = sensitivity;
+    this.invertY = false;
     this.keys = new Set();
     this.touches = new Set();
     this.lookX = 0;
@@ -42,7 +43,7 @@ export class InputController {
     window.addEventListener('mousemove', e => {
       if (this.mode !== 'desktop' || !this.pointerLocked) return;
       this.yaw -= e.movementX * 0.0022 * this.sensitivity;
-      this.pitch -= e.movementY * 0.0022 * this.sensitivity;
+      this.pitch -= e.movementY * 0.0022 * this.sensitivity * (this.invertY ? -1 : 1);
       this.pitch = Math.max(-1.42, Math.min(1.42, this.pitch));
       this.onLook?.(this.yaw, this.pitch);
     });
@@ -54,7 +55,7 @@ export class InputController {
       const dx = e.clientX - lastX, dy = e.clientY - lastY;
       lastX = e.clientX; lastY = e.clientY;
       this.yaw -= dx * 0.006 * this.sensitivity;
-      this.pitch -= dy * 0.006 * this.sensitivity;
+      this.pitch -= dy * 0.006 * this.sensitivity * (this.invertY ? -1 : 1);
       this.pitch = Math.max(-1.35, Math.min(1.35, this.pitch));
       this.onLook?.(this.yaw, this.pitch);
     });

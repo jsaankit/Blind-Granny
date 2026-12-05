@@ -34,10 +34,10 @@ export class MansionWorld {
     this._buildArchitecture(); this._buildDecor(); this._buildArchitecturalDetails(); this._buildInteractables(); this._buildTraps(); this._buildAtmosphere();
   }
   box(name,x,y,z,sx,sy,sz,material,collide=true) {
-    const mesh=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),material); mesh.name=name; mesh.position.set(x,y,z); mesh.castShadow=true; mesh.receiveShadow=true; this.scene.add(mesh);
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),material); mesh.name=name; mesh.position.set(x,y,z); mesh.castShadow=false; mesh.receiveShadow=false; this.scene.add(mesh);
     if(collide) this.colliders.push(mesh); return mesh;
   }
-  floor(x,z,w,d,material=this.floorMat) {const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),material);m.rotation.x=-Math.PI/2;m.position.set(x,0,z);m.receiveShadow=true;this.scene.add(m);return m;}
+  floor(x,z,w,d,material=this.floorMat) {const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),material);m.rotation.x=-Math.PI/2;m.position.set(x,0,z);m.receiveShadow=false;this.scene.add(m);return m;}
   wallX(x,z,w,h=4,mat=this.wallMat){return this.box('wall',x,h/2,z,w,h,.55,mat,true);}
   wallZ(x,z,d,h=4,mat=this.wallMat){return this.box('wall',x,h/2,z,.55,h,d,mat,true);}
   wallWithDoor(axis,coord,center,span,length,h=4){
@@ -91,7 +91,7 @@ export class MansionWorld {
   column(x,z){this.box('stone column',x,2,z,.75,4,.75,this.darkWall(),true);const cap=this.box('column cap',x,3.85,z,1,.25,1,MATERIALS.wall,true);cap.castShadow=true;}
   table(x,z,sx=2,sz=1.1){this.box('tabletop',x,1.05,z,sx,.16,sz,this.woodMat,true);for(const dx of [-sx*.42,sx*.42])for(const dz of [-sz*.36,sz*.36])this.box('table leg',x+dx,.52,z+dz,.14,1,.14,MATERIALS.wood,true);}
   shelf(x,z,width=2.4){this.box('bookcase',x,1.7,z,width,3.4,.55,this.woodMat,true);for(let y=.7;y<3.1;y+=.85){this.box('shelf board',x,y,z-.03,width+.08,.09,.65,MATERIALS.wood,true);for(let i=0;i<8;i++){const h=.38+Math.random()*.34;const b=this.box('old book',x-width*.42+i*width*.12,y+.07+h/2,z-.07,.15,h,.28,new THREE.MeshStandardMaterial({color:[0x34201d,0x4c3429,0x252b29,0x493f32][i%4],roughness:1}),false);b.rotation.z=(Math.random()-.5)*.08;}}}
-  chair(x,z,rotation=0){const g=new THREE.Group();const seat=new THREE.Mesh(new THREE.BoxGeometry(.8,.15,.8),this.woodMat);seat.position.y=.65;g.add(seat);const back=new THREE.Mesh(new THREE.BoxGeometry(.8,1,.13),this.woodMat);back.position.set(0,1.15,-.34);g.add(back);for(const dx of [-.3,.3])for(const dz of [-.3,.3]){const leg=new THREE.Mesh(new THREE.BoxGeometry(.12,.65,.12),MATERIALS.wood);leg.position.set(dx,.32,dz);g.add(leg);}g.position.set(x,0,z);g.rotation.y=rotation;g.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});this.scene.add(g);for(const c of g.children)this.colliders.push(c);return g;}
+  chair(x,z,rotation=0){const g=new THREE.Group();const seat=new THREE.Mesh(new THREE.BoxGeometry(.8,.15,.8),this.woodMat);seat.position.y=.65;g.add(seat);const back=new THREE.Mesh(new THREE.BoxGeometry(.8,1,.13),this.woodMat);back.position.set(0,1.15,-.34);g.add(back);for(const dx of [-.3,.3])for(const dz of [-.3,.3]){const leg=new THREE.Mesh(new THREE.BoxGeometry(.12,.65,.12),MATERIALS.wood);leg.position.set(dx,.32,dz);g.add(leg);}g.position.set(x,0,z);g.rotation.y=rotation;g.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;}});this.scene.add(g);for(const c of g.children)this.colliders.push(c);return g;}}
   _buildDecor(){
     for(const x of [-8,8])for(const z of [-6,6])this.column(x,z);
     this.table(0,-1,3.2,1.2);this.chair(-2.7,-1,Math.PI/2);this.chair(2.7,-1,-Math.PI/2);
@@ -163,7 +163,7 @@ export class MansionWorld {
   _buildAtmosphere(){
     const count=420,positions=new Float32Array(count*3);for(let i=0;i<count;i++){positions[i*3]=(Math.random()-.5)*90;positions[i*3+1]=.2+Math.random()*3.6;positions[i*3+2]=(Math.random()-.5)*75;}
     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(positions,3));const mat=new THREE.PointsMaterial({color:0xb3a79b,size:.025,transparent:true,opacity:.23,depthWrite:false});this.dust=new THREE.Points(geo,mat);this.scene.add(this.dust);
-    this.flashers=[{light:this.pointLight(-8,2.7,-6,0xffa76a,.24,8),phase:1.1},{light:this.pointLight(29,2.7,2,0x78979c,.22,7),phase:2.8},{light:this.pointLight(1,3,34,0x8e1519,.17,8),phase:4.5}];
+    this.flashers=[{light:this.pointLight(-8,2.7,-6,0xffba82,.62,13),phase:1.1},{light:this.pointLight(29,2.7,2,0x9bc0c9,.55,12),phase:2.8},{light:this.pointLight(1,3,34,0xff5550,.46,12),phase:4.5}];
   }
   _buildInteractables(){
     this._addDoor('library-door','Library Door',0,-10.15,'z', 'library_key');
@@ -264,25 +264,37 @@ export class MansionWorld {
   async loadGranny(onProgress){
     const loader=new FBXLoader();
     try{
-      const model=await loader.loadAsync(ASSETS.granny,p=>{if(p.total)onProgress?.(p.loaded/p.total*.78);});
+      const model=await loader.loadAsync(ASSETS.granny,p=>{if(p.total)onProgress?.(p.loaded/p.total*.9);});
       makeUprightAndSized(model,1.8,THREE);model.userData.kind='granny';model.position.set(3,0,31);
-      model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.material&&!Array.isArray(o.material)){o.material.side=THREE.DoubleSide;o.material.roughness=Math.max(.58,o.material.roughness??.8);}}});
-      this.scene.add(model);this.granny=model;
+      model.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;if(o.material&&!Array.isArray(o.material)){o.material.side=THREE.DoubleSide;o.material.roughness=Math.max(.58,o.material.roughness??.8);}}});
+      this.scene.add(model);this.granny=model;this.grannyAnimationPromises={};
       const mixer=new THREE.AnimationMixer(model),actions={};
-      const clips=[['idle',ASSETS.grannyIdle],['scream',ASSETS.grannyScream],['yell',ASSETS.grannyYell],['knockout',ASSETS.grannyKnockout],['attack',ASSETS.grannyAttack]];
-      for(let i=0;i<clips.length;i++){
-        const [name,url]=clips[i];
-        try{
-          const source=await loader.loadAsync(url);
-          const clip=source.animations?.[0];
-          if(clip&&clip.tracks?.length){const action=mixer.clipAction(clip);action.enabled=true;actions[name]=action;}
-        }catch(animationError){console.warn(`Optional Granny animation unavailable: ${name}`,animationError);}
-        onProgress?.(.78+(i+1)/clips.length*.22);
-      }
       model.userData.animationMixer=mixer;model.userData.animationActions=actions;
-      if(actions.idle){actions.idle.reset();actions.idle.play();model.userData.currentAnimation='idle';}
-      return model;
+      const embedded=model.animations?.find(clip=>clip?.tracks?.length);
+      if(embedded){actions.idle=mixer.clipAction(embedded);actions.idle.enabled=true;}
+      if(!actions.idle)await this.loadGrannyAnimation('idle');
+      const idle=actions.idle;
+      if(idle){idle.reset();idle.setLoop(THREE.LoopRepeat,Infinity);idle.play();model.userData.currentAnimation='idle';}
+      onProgress?.(1);return model;
     }catch(error){console.warn('Granny FBX unavailable; using original procedural fallback.',error);this.granny=this._createGrannyFallback();return this.granny;}
+  }
+  async loadGrannyAnimation(name){
+    const urls={idle:ASSETS.grannyIdle,scream:ASSETS.grannyScream,yell:ASSETS.grannyYell,knockout:ASSETS.grannyKnockout,attack:ASSETS.grannyAttack};
+    const model=this.granny,actions=model?.userData?.animationActions,mixer=model?.userData?.animationMixer;
+    if(!urls[name]||!actions||!mixer)return null;
+    if(actions[name])return actions[name];
+    this.grannyAnimationPromises ||= {};
+    if(this.grannyAnimationPromises[name])return this.grannyAnimationPromises[name];
+    const promise=(async()=>{
+      try{
+        const source=await new FBXLoader().loadAsync(urls[name]);
+        const clip=source.animations?.find(item=>item?.tracks?.length);
+        if(!clip)return null;
+        const action=mixer.clipAction(clip);action.enabled=true;actions[name]=action;return action;
+      }catch(error){console.warn('Optional Granny animation deferred/unavailable:',name,error);return null;}
+    })();
+    this.grannyAnimationPromises[name]=promise;
+    return await promise;
   }
   _createGrannyFallback(){const g=new THREE.Group();const skin=new THREE.MeshStandardMaterial({color:0xb6aa9e,roughness:1});const dress=new THREE.MeshStandardMaterial({color:0x11100f,roughness:1});const hair=new THREE.MeshStandardMaterial({color:0xaaa59d,roughness:1});const body=new THREE.Mesh(new THREE.ConeGeometry(.48,1.45,8),dress);body.position.y=.77;g.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.27,12,10),skin);head.position.y=1.65;g.add(head);for(let i=0;i<7;i++){const strand=new THREE.Mesh(new THREE.CylinderGeometry(.025,.045,.9,5),hair);strand.position.set((i-3)*.065,1.27,.13);strand.rotation.z=(i-3)*.12;g.add(strand);}for(const x of [-.09,.09]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.04,8,6),new THREE.MeshBasicMaterial({color:0x050505}));eye.position.set(x,1.68,.24);g.add(eye);}g.position.set(3,0,31);this.scene.add(g);return g;}
   downgradeGrannyForEnding(){

@@ -3,13 +3,17 @@ import { SaveSystem } from '../systems/save.js';
 const byId=id=>document.getElementById(id);
 export class GameUI {
   constructor(){this.activeScreen='menu';this.toastTimer=null;this.lastPuzzleInput=0;this.puzzlePress=null;this.puzzleClose=null;this.pendingContinue=false;this._bindGlobal();}
-  bind(game){this.game=game;}
+  bind(game){this.game=game;this.setSubtitles(game.showSubtitles);}
   _bindGlobal(){
     document.querySelectorAll('[data-back]').forEach(b=>b.addEventListener('click',()=>this.showScreen(b.dataset.back)));
     byId('start-btn').addEventListener('click',()=>{this.game.audio.unlock();this.pendingContinue=false;this.showScreen('device');});
     byId('continue-btn').addEventListener('click',()=>{this.game.audio.unlock();if(!SaveSystem.read()){this.toast('THERE IS NO SAVED NIGHT YET.',1800);return;}this.pendingContinue=true;this.showScreen('device');});
-    byId('options-btn').addEventListener('click',()=>this.showScreen('options'));
+    byId('options-btn').addEventListener('click',()=>this.showOptions());
     byId('credits-btn').addEventListener('click',()=>this.showScreen('credits'));
+    byId('howto-btn').addEventListener('click',()=>this.showScreen('guide'));
+    byId('soundtest-btn').addEventListener('click',()=>this.game.testAudio());
+    byId('reset-save-btn').addEventListener('click',()=>this.showScreen('reset'));
+    byId('reset-confirm-btn').addEventListener('click',()=>{SaveSystem.clear();this.refreshContinue();this.showScreen('menu');this.toast('SAVED NIGHT ERASED. YOUR SETTINGS ARE SAFE.',2200);});
     byId('continue-btn').disabled=!SaveSystem.read();
     document.querySelectorAll('[data-device]').forEach(b=>b.addEventListener('click',()=>{this.game.setDeviceMode(b.dataset.device);if(this.pendingContinue){this.game.resumeSave();this.pendingContinue=false;}else this.showScreen('difficulty');}));
     document.querySelectorAll('[data-difficulty]').forEach(b=>b.addEventListener('click',()=>this.game.startNew(b.dataset.difficulty)));
@@ -18,25 +22,46 @@ export class GameUI {
     byId('save-btn').addEventListener('click',()=>this.game.save(true));
     byId('pause-menu-btn').addEventListener('click',()=>this.game.returnToMenu());
     byId('inventory-close').addEventListener('click',()=>this.toggleInventory(false));
-    byId('options-close').addEventListener('click',()=>{this.game.setOptions({volume:Number(byId('volume-slider').value)/100,quality:byId('quality-select').value,sensitivity:Number(byId('sensitivity-slider').value)/100});this.showScreen('menu');});
-    byId('volume-slider').addEventListener('input',()=>byId('volume-value').textContent=`${byId('volume-slider').value}%`);
-    byId('sensitivity-slider').addEventListener('input',()=>byId('sensitivity-value').textContent=`${byId('sensitivity-slider').value}%`);
+    byId('options-close').addEventListener('click',()=>this.showScreen('menu'));
+    byId('options-defaults').addEventListener('click',()=>{this.game.resetSettings();this.syncOptions();});
+    for(const id of ['volume-slider','quality-select','sensitivity-slider','brightness-slider','fov-slider','flashlight-slider','invert-look','camera-bob','film-grain-toggle','crosshair-toggle','subtitles-toggle']){
+      const el=byId(id);el.addEventListener(id==='quality-select'||el.type==='checkbox'?'change':'input',()=>this.applyOptions());
+    }
     byId('puzzle-close').addEventListener('click',()=>this.puzzleClose?.());
     byId('restart-btn').addEventListener('click',()=>this.game.restart());
     byId('ending-menu-btn').addEventListener('click',()=>this.game.returnToMenu());
   }
-  refreshContinue(){byId('continue-btn').disabled=!SaveSystem.read();}
-  showScreen(id){document.querySelectorAll('#menu-screen,#device-screen,#difficulty-screen,#options-screen,#credits-screen').forEach(el=>el.classList.remove('active'));byId(`${id}-screen`)?.classList.add('active');this.activeScreen=id;}
-  showMenu(){this.hidePause();this.hidePuzzle();byId('hud').classList.add('hidden');byId('ending-screen').classList.remove('active');this.showScreen('menu');}
-  showHUD(){document.querySelectorAll('#menu-screen,#device-screen,#difficulty-screen,#options-screen,#credits-screen,#pause-screen,#ending-screen').forEach(el=>el.classList.remove('active'));byId('hud').classList.remove('hidden');byId('continue-btn').disabled=!SaveSystem.read();this.activeScreen='game';}
+  refreshContinue(){const hasSave=Boolean(SaveSystem.read());byId('continue-btn').disabled=!hasSave;byId('reset-save-btn').disabled=!hasSave;}
+  showOptions(){this.syncOptions();this.showScreen('options');}
+  syncOptions(){
+    if(!this.game)return;const s=this.game.getOptions();
+    for(const [id,value] of Object.entries({'volume-slider':s.volume,'quality-select':s.quality,'sensitivity-slider':s.sensitivity,'brightness-slider':s.brightness,'fov-slider':s.fov,'flashlight-slider':s.flashlight,'invert-look':s.invertLook,'camera-bob':s.cameraBob,'film-grain-toggle':s.filmGrain,'crosshair-toggle':s.crosshair,'subtitles-toggle':s.subtitles})){
+      const el=byId(id);if(el.type==='checkbox')el.checked=Boolean(value);else el.value=value;
+    }
+    this.updateOptionLabels();
+  }
+  updateOptionLabels(){
+    for(const [id,suffix] of [['volume-slider','%'],['sensitivity-slider','%'],['brightness-slider','%'],['fov-slider','°'],['flashlight-slider','%']]){
+      const input=byId(id),output=byId(id.replace('-slider','-value'));if(input&&output)output.textContent=input.value+suffix;
+    }
+  }
+  applyOptions(){
+    const value=id=>byId(id).value,checked=id=>byId(id).checked;
+    this.game.setOptions({volume:Number(value('volume-slider')),quality:value('quality-select'),sensitivity:Number(value('sensitivity-slider')),brightness:Number(value('brightness-slider')),fov:Number(value('fov-slider')),flashlight:Number(value('flashlight-slider')),invertLook:checked('invert-look'),cameraBob:checked('camera-bob'),filmGrain:checked('film-grain-toggle'),crosshair:checked('crosshair-toggle'),subtitles:checked('subtitles-toggle')});
+    this.updateOptionLabels();
+  }
+  setSubtitles(enabled){this.subtitlesEnabled=Boolean(enabled);if(!this.subtitlesEnabled)this.hideCinematic();}
+  showScreen(id){document.querySelectorAll('#menu-screen,#device-screen,#difficulty-screen,#options-screen,#credits-screen,#guide-screen,#reset-screen').forEach(el=>el.classList.remove('active'));byId(`${id}-screen`)?.classList.add('active');this.activeScreen=id;}
+  showMenu(){this.hidePause();this.hidePuzzle();byId('hud').classList.add('hidden');byId('ending-screen').classList.remove('active');this.showScreen('menu');this.refreshContinue();}
+  showHUD(){document.querySelectorAll('#menu-screen,#device-screen,#difficulty-screen,#options-screen,#credits-screen,#guide-screen,#reset-screen,#pause-screen,#ending-screen').forEach(el=>el.classList.remove('active'));byId('hud').classList.remove('hidden');byId('continue-btn').disabled=!SaveSystem.read();this.activeScreen='game';}
   showPause(){byId('pause-screen').classList.add('active');this.activeScreen='pause';}
   hidePause(){byId('pause-screen').classList.remove('active');if(this.activeScreen==='pause')this.activeScreen='game';}
   isAnyModalOpen(){return Boolean((document.querySelector('.screen.active')&&this.activeScreen!=='game')||!byId('inventory-panel').classList.contains('hidden'));}
   showLoading(copy,progress){byId('loading-screen').classList.remove('hidden');byId('loading-copy').textContent=copy;byId('loading-progress').style.width=`${Math.max(0,Math.min(1,progress))*100}%`;}
   hideLoading(){byId('loading-screen').classList.add('hidden');}
   showFatal(title,copy){this.showEnding(false,title,copy);byId('restart-btn').disabled=true;byId('ending-menu-btn').disabled=true;}
-  showCinematic(text){const el=byId('cinematic-subtitle');el.textContent=text;el.classList.remove('hidden');}
-  setCinematicText(text){const el=byId('cinematic-subtitle');if(el)el.textContent=text;}
+  showCinematic(text){const el=byId('cinematic-subtitle');if(!this.subtitlesEnabled){el.classList.add('hidden');return;}el.textContent=text;el.classList.remove('hidden');}
+  setCinematicText(text){const el=byId('cinematic-subtitle');if(el&&this.subtitlesEnabled)el.textContent=text;}
   hideCinematic(){byId('cinematic-subtitle')?.classList.add('hidden');}
   showEnding(success,title,copy){byId('hud').classList.add('hidden');byId('ending-title').textContent=success?title:`GAME OVER — ${title}`;byId('ending-copy').textContent=copy;byId('ending-screen').classList.add('active');this.activeScreen='ending';}
   toast(message,duration=1800){const el=byId('toast');el.textContent=message;el.classList.remove('hidden');clearTimeout(this.toastTimer);this.toastTimer=setTimeout(()=>el.classList.add('hidden'),duration);}

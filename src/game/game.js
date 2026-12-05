@@ -23,19 +23,44 @@ export class HushGame {
     this.droppedItems=[]; this.flags={librarySolved:false,tunnelDrained:false,frequencySolved:false,powerRestored:false};
     this.player={position:new THREE.Vector3(0,0,6),height:1.66}; this.playerMotion=new PlayerMotion(); this.simAccumulator=0; this.footstepDistance=0; this.playerHidden=false; this.hiddenSpot=null;
     this.crouched=false; this.slowed=0; this.noiseLevel=0; this.lastPlayerNoiseAt=0; this.lastFootstep=0;
-    this.quality=SaveSystem.settings().quality||'standard'; this.sensitivity=Number(SaveSystem.settings().sensitivity||90)/100;
-    this.userVolume=Number(SaveSystem.settings().volume??75)/100; this.input.sensitivity=this.sensitivity; this.audio.setVolume(this.userVolume);
+    const savedSettings=SaveSystem.settings();
+    this.quality=savedSettings.quality||'standard';
+    this.sensitivity=Number(savedSettings.sensitivity??90)/100;
+    this.userVolume=Number(savedSettings.volume??75)/100;
+    this.brightness=Number(savedSettings.brightness??145);
+    this.fov=Number(savedSettings.fov??78);
+    this.flashlightPower=Number(savedSettings.flashlight??145);
+    this.invertLook=Boolean(savedSettings.invertLook);
+    this.cameraBob=savedSettings.cameraBob!==false;
+    this.filmGrain=savedSettings.filmGrain!==false;
+    this.showCrosshair=savedSettings.crosshair!==false;
+    this.showSubtitles=savedSettings.subtitles!==false;
+    this.input.sensitivity=this.sensitivity;this.input.invertY=this.invertLook;this.audio.setVolume(this.userVolume);
+    this.interactionScanTimer=0;this.lastRenderAt=0;this.renderInterval=1000/45;
     this.clock=new THREE.Clock(); this.elapsed=0; this._initRenderer(); this._bindInput(); this._createMenuScene(); this.clock.start(); this._animate();
   }
   _initRenderer(){
-    try { this.renderer=new THREE.WebGLRenderer({canvas:this.canvas,antialias:true,powerPreference:'high-performance'}); }
+    try { this.renderer=new THREE.WebGLRenderer({canvas:this.canvas,antialias:this.quality==='cinematic',powerPreference:'high-performance',stencil:false}); }
     catch(error){this.ui.showFatal('WEBGL 2 IS NOT AVAILABLE','This browser could not start the 3D renderer. Try a recent Chrome or Edge browser.');throw error;}
     this._quality();
     window.addEventListener('resize',()=>{const w=window.innerWidth,h=window.innerHeight;if(this.camera){this.camera.aspect=w/h;this.camera.updateProjectionMatrix();}if(this.menuCamera){this.menuCamera.aspect=w/h;this.menuCamera.updateProjectionMatrix();}this.renderer.setSize(w,h,false);this._quality();});
     document.addEventListener('visibilitychange',()=>{if(document.hidden){this.save(false);this.audio.stop();}else this.audio.resume();});
     window.addEventListener('beforeunload',()=>this.save(false));
   }
-  _quality(){this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,this.quality==='cinematic'?1.6:this.quality==='low'?1:1.25));this.renderer.setSize(window.innerWidth,window.innerHeight,false);this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=.86;this.renderer.shadowMap.enabled=this.quality!=='low';this.renderer.shadowMap.type=THREE.PCFShadowMap;}
+  _quality(){
+    const scale=this.quality==='low'?.7:this.quality==='cinematic'?1.2:.9;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,scale));
+    this.renderer.setSize(window.innerWidth,window.innerHeight,false);
+    this.renderer.outputColorSpace=THREE.SRGBColorSpace;
+    this.renderer.toneMapping=THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure=.86*(this.brightness/100);
+    this.renderer.shadowMap.enabled=this.quality==='cinematic';
+    this.renderer.shadowMap.type=THREE.PCFShadowMap;
+    this.renderInterval=this.quality==='low'?1000/30:this.quality==='cinematic'?1000/60:1000/45;
+    document.getElementById('game-root')?.classList.toggle('no-grain',!this.filmGrain);
+    document.getElementById('hud')?.classList.toggle('hide-crosshair',!this.showCrosshair);
+    this.ui.setSubtitles?.(this.showSubtitles);
+  }
   _bindInput(){
     this.input.onLook=(yaw,pitch)=>{if(this.camera&&this.mode==='playing'){this.camera.rotation.order='YXZ';this.camera.rotation.y=yaw;this.camera.rotation.x=pitch;}};
     this.canvas.addEventListener('click',()=>{if(this.mode==='playing'&&this.controlMode==='desktop'&&!this.ui.isAnyModalOpen())this.input.requestLock();});
@@ -80,11 +105,13 @@ export class HushGame {
     this.mode='playing';this.running=true;this.ui.showHUD();this.ui.setInventory(this.inventory,ITEM_NAMES);this.ui.setDay(this.day,this.remaining);if(this.difficulty==='practice')this.ui.setTimer(Infinity);this._updateObjective();this.ui.toast('You are back where the silence ended.',2500);
   }
   _beginWorld(){
-    if(this.menuScene){this._disposeScene(this.menuScene);this.menuScene=null;}this.scene=new THREE.Scene();this.scene.background=new THREE.Color(0x080707);this.scene.fog=new THREE.FogExp2(0x0a0807,.018);
-    this.camera=new THREE.PerspectiveCamera(76,window.innerWidth/window.innerHeight,.08,115);this.camera.rotation.order='YXZ';this.camera.position.set(0,1.66,6);this.scene.add(this.camera);
-    this.scene.add(new THREE.HemisphereLight(0x65727a,0x080606,.3));const moon=new THREE.DirectionalLight(0x859099,.34);moon.position.set(-18,22,12);moon.castShadow=true;this.scene.add(moon);this.scene.add(new THREE.AmbientLight(0x2c2825,.48));
+    if(this.menuScene){this._disposeScene(this.menuScene);this.menuScene=null;}this.scene=new THREE.Scene();this.scene.background=new THREE.Color(0x17120e);this.scene.fog=new THREE.FogExp2(0x17120e,.009);
+    this.camera=new THREE.PerspectiveCamera(this.fov,window.innerWidth/window.innerHeight,.08,115);this.camera.rotation.order='YXZ';this.camera.position.set(0,1.66,6);this.scene.add(this.camera);
+    this.scene.add(new THREE.HemisphereLight(0xd8d0c2,0x5b493a,.82));
+    const moon=new THREE.DirectionalLight(0xffdfbd,.62);moon.position.set(-18,22,12);moon.castShadow=this.quality==='cinematic';this.scene.add(moon);
+    this.scene.add(new THREE.AmbientLight(0x9a8d7c,.62));
     this.world=new MansionWorld(this.scene);this.ai=new GrannyAI(this.world,this.audio,msg=>this.ui.toast(msg,2400));this.player.position.set(0,0,6);this.playerMotion.reset();this.footstepDistance=0;this.input.yaw=0;this.input.pitch=0;this.camera.position.set(0,1.66,6);
-    const light=new THREE.SpotLight(0xd6dce1,4.1,25,Math.PI/7,.52,1.4);light.target.position.set(0,0,-5);this.camera.add(light,light.target);this.flashlight=light;this.flashlightOn=true;
+    const light=new THREE.SpotLight(0xfff0d7,5.8*(this.flashlightPower/145),34,Math.PI/5,.5,1.15);light.target.position.set(0,0,-7);this.camera.add(light,light.target);this.flashlight=light;this.flashlightOn=true;
     this._createHands();this._configureTraps();this.world.worldFlags=this.flags;
     for(const route of this.world.interactables.filter(o=>o.kind==='route'))route.canEscape=()=>this._canEscape(route.id);
     this._quality();this.clock.start();
@@ -103,18 +130,21 @@ export class HushGame {
   _animate(){
     requestAnimationFrame(()=>this._animate());
     const frameDt=Math.min(this.clock.getDelta(),.1);this.elapsed+=frameDt;
-    if(this.mode==='menu'&&this.menuScene){this.menuTime+=frameDt;this.menuCamera.position.x=Math.sin(this.menuTime*.12)*.5;this.menuCamera.position.y=4.4+Math.sin(this.menuTime*.25)*.08;this.menuCamera.lookAt(.15*Math.sin(this.menuTime*.08),3.5,-10);this.menuDust.rotation.y+=frameDt*.003;this.menuLights.forEach((l,i)=>{l.intensity=(i===0?1.6:1.1)+Math.sin(this.menuTime*(4+i))*0.1+(Math.random()<.012?-.7:0);});if(this.menuShadow&&this.menuTime>this.figureAt){this.menuShadow.visible=false;this.figureBack=this.menuTime+.6;this.figureAt=this.menuTime+13+Math.random()*14;}if(this.menuShadow&&!this.menuShadow.visible&&this.menuTime>this.figureBack)this.menuShadow.visible=true;this.menuCloak.rotation.z=Math.sin(this.menuTime*.65)*.035;if(this.audio.started&&this.menuTime>this.nextCane){Math.random()<.5?this.audio.caneTap():this.audio.whisper();this.nextCane=this.menuTime+14+Math.random()*12;}this.renderer.render(this.menuScene,this.menuCamera);return;}
+    const now=performance.now(),shouldRender=now-this.lastRenderAt>=this.renderInterval;
+    if(shouldRender)this.lastRenderAt=now;
+    if(this.mode==='menu'&&this.menuScene){if(!shouldRender)return;this.menuTime+=frameDt;this.menuCamera.position.x=Math.sin(this.menuTime*.12)*.5;this.menuCamera.position.y=4.4+Math.sin(this.menuTime*.25)*.08;this.menuCamera.lookAt(.15*Math.sin(this.menuTime*.08),3.5,-10);this.menuDust.rotation.y+=frameDt*.003;this.menuLights.forEach((l,i)=>{l.intensity=(i===0?1.6:1.1)+Math.sin(this.menuTime*(4+i))*0.1+(Math.random()<.012?-.7:0);});if(this.menuShadow&&this.menuTime>this.figureAt){this.menuShadow.visible=false;this.figureBack=this.menuTime+.6;this.figureAt=this.menuTime+13+Math.random()*14;}if(this.menuShadow&&!this.menuShadow.visible&&this.menuTime>this.figureBack)this.menuShadow.visible=true;this.menuCloak.rotation.z=Math.sin(this.menuTime*.65)*.035;if(this.audio.started&&this.menuTime>this.nextCane){Math.random()<.5?this.audio.caneTap():this.audio.whisper();this.nextCane=this.menuTime+14+Math.random()*12;}this.renderer.render(this.menuScene,this.menuCamera);return;}
     if(this.scene&&this.camera){
       if(this.mode==='playing'&&this.running&&!document.hidden){
         const fixedStep=1/60;this.simAccumulator=Math.min(this.simAccumulator+frameDt,fixedStep*5);
         let steps=0;while(this.simAccumulator>=fixedStep&&steps<5&&this.mode==='playing'&&this.running){this._update(fixedStep);this.simAccumulator-=fixedStep;steps++;}
       }else this.simAccumulator=0;
+      if(!shouldRender)return;
       this.world?.animate(frameDt,this.elapsed);this.renderer.render(this.scene,this.camera);
     }
   }
   _update(dt){
     if(this.difficulty!=='practice'){if(this.remaining>0)this.remaining=Math.max(0,this.remaining-dt);this.ui.setTimer(this.remaining);if(this.remaining<=0){this._endDay();return;}}else this.ui.setTimer(Infinity);
-    this._updatePlayer(dt);this._updateInteractions();this._updateTraps(dt);this.ai?.update(dt,this);this._updateGrannyProximity();this.noiseLevel=Math.max(0,this.noiseLevel-dt*.22);this.ui.setHealth(this.health);this.ui.setZone(this.world.getZone(this.player.position.x,this.player.position.z));this.ui.setNoise(this.noiseLevel);
+    this._updatePlayer(dt);this.interactionScanTimer-=dt;if(this.interactionScanTimer<=0){this._updateInteractions();this.interactionScanTimer=.1;}this._updateTraps(dt);this.ai?.update(dt,this);this._updateGrannyProximity();this.noiseLevel=Math.max(0,this.noiseLevel-dt*.22);this.ui.setHealth(this.health);this.ui.setZone(this.world.getZone(this.player.position.x,this.player.position.z));this.ui.setNoise(this.noiseLevel);
     if(this.elapsed-(this.lastAutoSave||0)>18){this.lastAutoSave=this.elapsed;this.save(false);}
     if(this.hands){this.hands.position.y=(this.playerMoving?Math.sin(this.elapsed*10)*.02:Math.sin(this.elapsed*1.5)*.005)-(this.playerHidden?.16:0);}
   }
@@ -147,7 +177,9 @@ export class HushGame {
         this.audio.footstep(zone.includes('TUNNEL')?'stone':'wood',running);
       }
     }
-    this.camera.position.set(this.player.position.x,this.crouched?1.05:1.66,this.player.position.z);
+    const baseCameraHeight=this.crouched?1.05:1.66;
+    const bob=this.cameraBob&&result.moving?Math.sin(this.elapsed*10)*.026:0;
+    this.camera.position.set(this.player.position.x,baseCameraHeight+bob,this.player.position.z);
     this.camera.rotation.order='YXZ';this.camera.rotation.y=this.input.yaw;this.camera.rotation.x=this.input.pitch;
   }
 
@@ -212,7 +244,26 @@ export class HushGame {
   pause(){if(this.mode!=='playing')return;this.mode='paused';this.running=false;document.exitPointerLock?.();this.ui.showPause();this.save(false);}
   resume(){if(this.mode!=='paused')return;this.mode='playing';this.running=true;this.clock.start();this.audio.resume();this.ui.hidePause();if(this.controlMode==='desktop')this.input.requestLock();}
   save(showToast=true){if(!this.world||!['playing','paused','puzzle'].includes(this.mode))return;const worldState={openDoors:this.world.interactables.filter(o=>o.kind==='door'&&o.open).map(o=>o.id),spentTraps:this.world.traps.filter(o=>o.active&&!o.armed).map(o=>o.id),usedDevices:this.world.interactables.filter(o=>o.kind==='device'&&o.used).map(o=>o.id)};const ok=SaveSystem.write({day:this.day,remaining:this.remaining,health:this.health,inventory:this.inventory,collectedItems:this.collectedItems,flags:this.flags,worldState,player:{x:this.player.position.x,z:this.player.position.z},droppedItems:this.droppedItems,difficulty:this.difficulty,controlMode:this.controlMode});if(showToast)this.ui.toast(ok?'NIGHT SAVED.':'SAVE FAILED — STORAGE MAY BE FULL.',1500);this.ui.refreshContinue();return ok;}
-  setOptions({volume,quality,sensitivity}){if(volume!=null){this.userVolume=volume;this.audio.setVolume(volume);}if(quality)this.quality=quality;if(sensitivity!=null){this.sensitivity=sensitivity;this.input.sensitivity=sensitivity;}SaveSystem.writeSettings({volume:this.userVolume*100,quality:this.quality,sensitivity:this.sensitivity*100});this._quality();}
+  getOptions(){return{volume:Math.round(this.userVolume*100),quality:this.quality,sensitivity:Math.round(this.sensitivity*100),brightness:this.brightness,fov:this.fov,flashlight:this.flashlightPower,invertLook:this.invertLook,cameraBob:this.cameraBob,filmGrain:this.filmGrain,crosshair:this.showCrosshair,subtitles:this.showSubtitles};}
+  setOptions(options={}){
+    const previousQuality=this.quality;
+    if(options.volume!=null){this.userVolume=Math.max(0,Math.min(100,Number(options.volume)))/100;this.audio.setVolume(this.userVolume);}
+    if(options.quality)this.quality=options.quality;
+    if(options.sensitivity!=null){this.sensitivity=Math.max(30,Math.min(160,Number(options.sensitivity)))/100;this.input.sensitivity=this.sensitivity;}
+    if(options.brightness!=null)this.brightness=Math.max(100,Math.min(190,Number(options.brightness)));
+    if(options.fov!=null){this.fov=Math.max(65,Math.min(100,Number(options.fov)));if(this.camera){this.camera.fov=this.fov;this.camera.updateProjectionMatrix();}}
+    if(options.flashlight!=null){this.flashlightPower=Math.max(80,Math.min(200,Number(options.flashlight)));if(this.flashlight)this.flashlight.intensity=5.8*(this.flashlightPower/145);}
+    if(options.invertLook!=null){this.invertLook=Boolean(options.invertLook);this.input.invertY=this.invertLook;}
+    if(options.cameraBob!=null)this.cameraBob=Boolean(options.cameraBob);
+    if(options.filmGrain!=null)this.filmGrain=Boolean(options.filmGrain);
+    if(options.crosshair!=null)this.showCrosshair=Boolean(options.crosshair);
+    if(options.subtitles!=null){this.showSubtitles=Boolean(options.subtitles);this.ui.setSubtitles?.(this.showSubtitles);}
+    if(previousQuality!==this.quality)this._quality();
+    else{this.renderer.toneMappingExposure=.86*(this.brightness/100);document.getElementById('game-root')?.classList.toggle('no-grain',!this.filmGrain);document.getElementById('hud')?.classList.toggle('hide-crosshair',!this.showCrosshair);}
+    SaveSystem.writeSettings({volume:this.userVolume*100,quality:this.quality,sensitivity:this.sensitivity*100,brightness:this.brightness,fov:this.fov,flashlight:this.flashlightPower,invertLook:this.invertLook,cameraBob:this.cameraBob,filmGrain:this.filmGrain,crosshair:this.showCrosshair,subtitles:this.showSubtitles});
+  }
+  resetSettings(){this.setOptions({volume:75,quality:'standard',sensitivity:90,brightness:145,fov:78,flashlight:145,invertLook:false,cameraBob:true,filmGrain:true,crosshair:true,subtitles:true});}
+  testAudio(){this.audio.unlock();this.audio.preview();this.ui.toast('SOUND TEST — ADJUST YOUR VOLUME.',1700);}
   returnToMenu(){this.save(false);this.mode='menu';this.running=false;document.exitPointerLock?.();this._disposeScene(this.scene);this.scene=null;this.world=null;this.ai=null;this.ui.showMenu();this._createMenuScene();}
   restart(){SaveSystem.clear();this.mode='menu';this.running=false;this._disposeScene(this.scene);this.scene=null;this.world=null;this.ai=null;this.ui.showMenu();this._createMenuScene();}
   _disposeScene(scene){if(!scene)return;scene.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){const a=Array.isArray(o.material)?o.material:[o.material];a.forEach(m=>m.dispose());}});}

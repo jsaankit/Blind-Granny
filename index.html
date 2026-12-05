@@ -34,6 +34,9 @@
           <button id="continue-btn" class="menu-btn"><span>02</span> CONTINUE <b>↗</b></button>
           <button id="options-btn" class="menu-btn"><span>03</span> OPTIONS <b>↗</b></button>
           <button id="credits-btn" class="menu-btn"><span>04</span> THE CREDITS <b>↗</b></button>
+          <button id="howto-btn" class="menu-btn"><span>05</span> HOW TO PLAY <b>↗</b></button>
+          <button id="soundtest-btn" class="menu-btn"><span>06</span> SOUND TEST <b>↗</b></button>
+          <button id="reset-save-btn" class="menu-btn" disabled><span>07</span> RESET SAVE <b>↗</b></button>
         </div>
       </div>
       <div class="menu-bottom"><span>HEADPHONES ARE STRONGLY RECOMMENDED</span><span>BUILD 0.1 — THE FIRST NIGHT</span></div>
@@ -68,13 +71,23 @@
     </div>
 
     <div id="options-screen" class="screen modal-screen">
-      <div class="modal-card">
-        <div class="eyebrow">MAKE THE DARKNESS YOURS</div><h2>OPTIONS</h2>
-        <label class="setting-row"><span>MASTER AUDIO</span><input id="volume-slider" type="range" min="0" max="100" value="75"><b id="volume-value">75%</b></label>
-        <label class="setting-row"><span>RENDER QUALITY</span><select id="quality-select"><option value="low">LOW — TV / OLDER DEVICES</option><option value="standard" selected>STANDARD</option><option value="cinematic">CINEMATIC</option></select></label>
-        <label class="setting-row"><span>CAMERA SENSITIVITY</span><input id="sensitivity-slider" type="range" min="30" max="160" value="90"><b id="sensitivity-value">90%</b></label>
-        <button id="options-close" class="menu-btn primary">SAVE OPTIONS <b>↗</b></button>
-        <button class="text-back" data-back="menu">← BACK</button>
+      <div class="modal-card options-card">
+        <div class="eyebrow">TUNE THE EXPERIENCE</div><h2>GAME OPTIONS</h2>
+        <div class="options-grid">
+          <label class="setting-row"><span>MASTER VOLUME</span><input id="volume-slider" type="range" min="0" max="100" value="75"><b id="volume-value">75%</b></label>
+          <label class="setting-row"><span>GRAPHICS QUALITY</span><select id="quality-select"><option value="low">LOW — PERFORMANCE</option><option value="standard" selected>BALANCED</option><option value="cinematic">CINEMATIC</option></select></label>
+          <label class="setting-row"><span>MOUSE SENSITIVITY</span><input id="sensitivity-slider" type="range" min="30" max="160" value="90"><b id="sensitivity-value">90%</b></label>
+          <label class="setting-row"><span>GAME BRIGHTNESS</span><input id="brightness-slider" type="range" min="100" max="190" value="145"><b id="brightness-value">145%</b></label>
+          <label class="setting-row"><span>FIELD OF VIEW</span><input id="fov-slider" type="range" min="65" max="100" value="78"><b id="fov-value">78°</b></label>
+          <label class="setting-row"><span>FLASHLIGHT POWER</span><input id="flashlight-slider" type="range" min="80" max="200" value="145"><b id="flashlight-value">145%</b></label>
+          <label class="setting-row toggle-row"><span>INVERT LOOK</span><input id="invert-look" type="checkbox"><b>ON / OFF</b></label>
+          <label class="setting-row toggle-row"><span>CAMERA BOB</span><input id="camera-bob" type="checkbox" checked><b>ON / OFF</b></label>
+          <label class="setting-row toggle-row"><span>FILM GRAIN</span><input id="film-grain-toggle" type="checkbox" checked><b>ON / OFF</b></label>
+          <label class="setting-row toggle-row"><span>CROSSHAIR</span><input id="crosshair-toggle" type="checkbox" checked><b>ON / OFF</b></label>
+          <label class="setting-row toggle-row"><span>CINEMATIC SUBTITLES</span><input id="subtitles-toggle" type="checkbox" checked><b>ON / OFF</b></label>
+        </div>
+        <p class="options-live-note">Changes apply instantly and save automatically.</p>
+        <div class="options-footer"><button id="options-defaults" class="menu-btn">RESET DEFAULTS</button><button id="options-close" class="menu-btn primary">DONE <b>↗</b></button></div>
       </div>
     </div>
 
@@ -115,6 +128,25 @@
       <div class="ending-content"><div class="eyebrow">THE HOUSE HAS A NEW SECRET</div><h2 id="ending-title">GAME OVER</h2><p id="ending-copy">Your voice will never leave this mansion.</p><button id="restart-btn" class="menu-btn primary">TRY AGAIN <b>↗</b></button><button id="ending-menu-btn" class="text-back">MAIN MENU</button></div>
     </div>
 
+    <div id="guide-screen" class="screen modal-screen">
+      <div class="modal-card guide-card">
+        <div class="eyebrow">LEARN THE HOUSE BEFORE ENTERING</div><h2>HOW TO PLAY</h2>
+        <div class="guide-grid">
+          <section class="guide-panel"><h3>DESKTOP</h3><p><b>W A S D</b> — Move</p><p><b>MOUSE</b> — Look around</p><p><b>SHIFT</b> — Run (loud)</p><p><b>C / CTRL</b> — Crouch</p><p><b>E</b> — Interact / hide</p><p><b>F</b> — Flashlight</p><p><b>I / TAB</b> — Inventory</p><p><b>ESC</b> — Pause</p></section>
+          <section class="guide-panel"><h3>MOBILE / TOUCH</h3><p><b>D-PAD</b> — Move</p><p><b>LOOK AREA</b> — Turn camera</p><p><b>RUN</b> — Run (loud)</p><p><b>CROUCH</b> — Toggle crouch</p><p><b>USE</b> — Interact / hide</p><p><b>LIGHT</b> — Flashlight</p><p><b>BAG</b> — Inventory</p></section>
+        </div>
+        <p class="guide-tip">SHE IS BLIND. SOUND IS YOUR BIGGEST ENEMY. WALK, CROUCH, DISTRACT HER, HIDE AND FIND AN ESCAPE.</p>
+        <button class="text-back" data-back="menu">← BACK TO MENU</button>
+      </div>
+    </div>
+    <div id="reset-screen" class="screen modal-screen">
+      <div class="modal-card reset-card">
+        <div class="eyebrow">THIS CANNOT BE UNDONE</div><h2>RESET SAVED NIGHT?</h2>
+        <p class="muted">Your saved day, inventory and escape progress will be erased. Your game settings will stay saved.</p>
+        <button id="reset-confirm-btn" class="menu-btn primary">ERASE SAVED PROGRESS</button>
+        <button class="text-back" data-back="menu">KEEP MY SAVE</button>
+      </div>
+    </div>
     <div id="cinematic-subtitle" class="cinematic-subtitle hidden">THE HOUSE IS LISTENING.</div>
 
     <div id="loading-screen" class="loading-screen hidden"><div class="loading-mark">HUSH</div><div class="loading-line"><i id="loading-progress"></i></div><p id="loading-copy">THE HOUSE IS WAKING UP...</p></div>
