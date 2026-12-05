@@ -60,6 +60,8 @@ checks = {
     "heartbeat and surface-aware audio": "heartbeatLevel" in game and "zone.includes('TUNNEL')?'stone':'wood'" in game,
     "persistent mansion state": "worldState" in game and "openDoors" in game and "spentTraps" in game and "usedDevices" in game,
     "weapon search persists after capture": "droppedWeapon" in game and "this.ai.state=droppedWeapon?'weaponSearch':'patrol'" in game,
+    "weapon can be recovered and carried again": "canRecoverDroppedWeapon" in game and "this.ai.weaponCarried=true" in game,
+    "weapon drops as one world prop": "else this.world._addItem(id,ITEM_NAMES[id]||id" in game and "this.world.grannyWeapon.position.copy(p)" in game,
 }
 for label, ok in checks.items():
     if not ok: fail(f"missing core gameplay contract: {label}")
