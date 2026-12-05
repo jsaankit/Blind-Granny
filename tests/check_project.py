@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Offline structural checks for HUSH — THE LISTENER."""
+from __future__ import annotations
+import json
+import re
+import subprocess
+import sys
+from html.parser import HTMLParser
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+class IdParser(HTMLParser):
+    def __init__(self):
+        super().__init__(); self.ids = []
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if "id" in values: self.ids.append(values["id"])
+
+def fail(message):
+    print(f"FAIL: {message}"); sys.exit(1)
+
+html_path = ROOT / "index.html"
+if not html_path.is_file(): fail("index.html missing")
+html = html_path.read_text(encoding="utf-8")
+parser = IdParser(); parser.feed(html)
+ids = parser.ids; id_set = set(ids)
+if len(ids) != len(id_set): fail("duplicate HTML ids detected")
+
+sources = {p: p.read_text(encoding="utf-8") for p in (ROOT / "src").rglob("*.js")}
+references = set()
+for source in sources.values():
+    references.update(re.findall(r"\bbyId\(['\"]([^'\"]+)['\"]\)", source))
+    references.update(re.findall(r"document\.getElementById\(['\"]([^'\"]+)['\"]\)", source))
+missing = sorted(references - id_set)
+if missing: fail(f"JS references missing HTML ids: {missing}")
+
+for needle in ('data-device="desktop"', 'data-device="mobile"', 'data-difficulty="practice"', 'data-action="inventory"', 'id="cinematic-subtitle"'):
+    if needle not in html: fail(f"required UI element missing: {needle}")
+if 'src="./src/main.js"' not in html: fail("browser entry module not linked")
+
+game = sources.get(ROOT / "src/game/game.js", "")
+ai = sources.get(ROOT / "src/game/grannyAI.js", "")
+world = sources.get(ROOT / "src/game/world.js", "")
+checks = {
+    "15-minute day timer": "const DAY_LENGTH=15*60" in game or "const DAY_LENGTH = 900" in game,
+    "Practice mode without Granny": "practice" in game and "granny:false" in game,
+    "save and resume": "resumeSave" in game and "SaveSystem.write" in game,
+    "five escape routes": all(s in world for s in ("main-gate", "freight-elevator", "rooftop", "secret-passage", "flooded-tunnel")),
+    "sound-driven Granny investigation": all(s in ai for s in ("hear(event", "wallOcclusion", "investigate", "chase")),
+    "weapon-search recovery delay": "weaponSearchMinimum" in ai and "weaponSearchElapsed" in ai,
+    "Day 3 Grandpa ending": "_badEnding" in game and "loadGrandpa" in game,
+    "manual device selection": "setDeviceMode" in game,
+}
+for label, ok in checks.items():
+    if not ok: fail(f"missing core gameplay contract: {label}")
+
+for name in ("package.json", "vercel.json"):
+    try: json.loads((ROOT / name).read_text(encoding="utf-8"))
+    except Exception as exc: fail(f"invalid {name}: {exc}")
+
+js_files = sorted((ROOT / "src").rglob("*.js"))
+for file in js_files:
+    result = subprocess.run(["node", "--check", str(file)], capture_output=True, text=True)
+    if result.returncode: fail(f"JavaScript syntax error in {file.relative_to(ROOT)}:\n{result.stderr}")
+
+for file, source in sources.items():
+    for raw in re.findall(r"from\s*['\"](\.[^'\"]+)['\"]", source):
+        target = (file.parent / raw).resolve()
+        if not target.is_file(): fail(f"unresolved import in {file.relative_to(ROOT)}: {raw}")
+
+required = [
+    "src/main.js", "src/styles.css", "src/game/game.js", "src/game/world.js",
+    "src/game/grannyAI.js", "src/game/ui.js", "src/systems/assets.js",
+    "src/systems/audio.js", "src/systems/input.js", "src/systems/save.js",
+    "README.md", "GAMEPLAY.md", "ASSET_REGISTER.md", "LICENSE-THIRD-PARTY.md",
+    "GITHUB_SETUP.md", "vercel.json", "public/assets/README.md", "tests/serve_smoke.py"
+]
+for name in required:
+    if not (ROOT / name).is_file(): fail(f"required project file missing: {name}")
+
+print(f"PASS: {len(ids)} unique HTML ids")
+print(f"PASS: {len(references)} static DOM references resolve")
+print(f"PASS: {sum(checks.values())}/{len(checks)} core gameplay contracts present")
+print(f"PASS: {len(js_files)} JavaScript files pass node --check")
+print("PASS: relative imports, JSON configuration, and required docs resolve")
+print("NOTE: CDN loads, remote asset imports, and live gameplay still need browser testing.")
