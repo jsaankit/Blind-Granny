@@ -313,6 +313,36 @@ export class MansionWorld {
     if(actions.carrying){actions.carrying.reset();actions.carrying.play();model.userData.currentAnimation='carrying';}
     return model;
   }catch(e){console.warn('Grandpa FBX unavailable; using silhouette fallback.',e);const g=new THREE.Group();const mat=new THREE.MeshStandardMaterial({color:0x17110f,roughness:1});const body=new THREE.Mesh(new THREE.CapsuleGeometry(.36,.95,4,8),mat);body.position.y=.9;const head=new THREE.Mesh(new THREE.SphereGeometry(.23,10,8),mat);head.position.y=1.65;g.add(body,head);this.scene.add(g);this.grandpa=g;return g;}}
+  async loadCarriedPlayer(){
+    const loader=new FBXLoader();
+    try{
+      const model=await loader.loadAsync(ASSETS.carriedPlayer);
+      makeUprightAndSized(model,1.72,THREE);
+      model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.material&&!Array.isArray(o.material)){o.material.side=THREE.DoubleSide;o.material.roughness=Math.max(.6,o.material.roughness??.8);}}});
+      if(model.animations?.length){
+        const mixer=new THREE.AnimationMixer(model),clip=model.animations[0],action=mixer.clipAction(clip);
+        action.setLoop(THREE.LoopRepeat,Infinity);action.play();
+        model.userData.animationMixer=mixer;model.userData.animationAction=action;
+      }
+      this.scene.add(model);this.carriedPlayer=model;return model;
+    }catch(error){
+      console.warn('Carried-player FBX unavailable; using a procedural third-person body.',error);
+      const body=new THREE.Group();
+      const outfit=new THREE.MeshStandardMaterial({color:0x26211d,roughness:.95});
+      const trousers=new THREE.MeshStandardMaterial({color:0x171615,roughness:1});
+      const skin=new THREE.MeshStandardMaterial({color:0x99755f,roughness:.88});
+      const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.25,.55,4,8),outfit);torso.position.y=.82;body.add(torso);
+      const head=new THREE.Mesh(new THREE.SphereGeometry(.19,12,9),skin);head.position.y=1.36;body.add(head);
+      for(const side of [-1,1]){
+        const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.085,.48,3,7),outfit);arm.position.set(side*.34,.84,.02);arm.rotation.z=side*.18;body.add(arm);
+        const hand=new THREE.Mesh(new THREE.SphereGeometry(.085,8,6),skin);hand.position.set(side*.39,.52,.02);body.add(hand);
+        const leg=new THREE.Mesh(new THREE.CapsuleGeometry(.105,.52,3,7),trousers);leg.position.set(side*.14,.3,0);body.add(leg);
+      }
+      body.rotation.z=Math.PI/2;body.position.y=.2;body.userData.proceduralFallback=true;
+      body.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+      this.scene.add(body);this.carriedPlayer=body;return body;
+    }
+  }
   getInteractable(playerPos,yaw){let best=null,bestScore=Infinity;const dir=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));for(const o of this.interactables){if(o.active===false||o.mesh?.visible===false)continue;const p=o.position.clone();p.y=playerPos.y;const delta=p.clone().sub(playerPos);const distance=delta.length();if(distance>2.65)continue;const dot=dir.dot(delta.normalize());if(dot<.25)continue;const score=distance+(1-dot)*1.3;if(score<bestScore){best=o;bestScore=score;}}return best;}
   canMove(x,z,radius=.34){const candidate=new THREE.Box3(new THREE.Vector3(x-radius,.05,z-radius),new THREE.Vector3(x+radius,1.75,z+radius));for(const mesh of this.colliders){if(!mesh.visible)continue;const box=new THREE.Box3().setFromObject(mesh);if(box.max.y<0.12||box.min.y>1.82)continue;if(candidate.intersectsBox(box))return false;}return true;}
   wallOcclusion(from,to){const dir=to.clone().sub(from),distance=dir.length();dir.normalize();const ray=new THREE.Raycaster(from,dir,0,distance);const hits=ray.intersectObjects(this.colliders,false);return hits.length>0;}
