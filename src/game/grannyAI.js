@@ -1,0 +1,111 @@
+import * as THREE from 'three';
+
+const PROFILE = {
+  practice:{hear:0,speed:0,search:0},
+  easy:{hear:.72,speed:.82,search:.72},
+  medium:{hear:1,speed:1,search:1},
+  hard:{hear:1.32,speed:1.24,search:1.35}
+};
+
+export class GrannyAI {
+  constructor(world,audio,notify=()=>{}) {
+    this.world=world;this.audio=audio;this.notify=notify;this.model=null;this.state='patrol';this.lastHeard=null;this.lastHeardAt=0;this.target=null;this.searchUntil=0;this.searchStep=0;this.patrolIndex=0;this.caneTimer=3;this.stunRemaining=0;this.weaponRemoved=false;this.weaponCarried=false;this.weaponSearchElapsed=0;this.weaponSearchMinimum=12;this.weaponPosition=new THREE.Vector3(4,0,1);this.searchTimer=0;this.attackRemaining=0;this.playerWasHeard=false;this.lastHeardWasPlayer=false;this.decoyMemory=new Map();this.catchCooldown=0;
+    this.waypoints=[new THREE.Vector3(3,0,31),new THREE.Vector3(4,0,22),new THREE.Vector3(0,0,11),new THREE.Vector3(7,0,3),new THREE.Vector3(28,0,2),new THREE.Vector3(31,0,-6),new THREE.Vector3(0,0,-4),new THREE.Vector3(0,0,-28),new THREE.Vector3(-6,0,-34),new THREE.Vector3(0,0,-18),new THREE.Vector3(-7,0,25),new THREE.Vector3(7,0,32)];
+    this.enabled=false;this.currentAnimation=null;
+  }
+  attach(model){this.model=model;this.enabled=true;this.model.visible=true;this.model.position.set(3,0,31);this.model.rotation.y=Math.PI;this._setAnimation('idle');}
+  _setAnimation(name){
+    if(!this.model)return;const actions=this.model.userData.animationActions;if(!actions)return;const next=actions[name]||actions.idle;if(!next||this.currentAnimation===name)return;
+    const previous=actions[this.currentAnimation];next.reset();next.enabled=true;next.setLoop(name==='knockout'?THREE.LoopOnce:THREE.LoopRepeat,name==='knockout'?1:Infinity);next.clampWhenFinished=name==='knockout';next.fadeIn(.18);next.play();if(previous&&previous!==next)previous.fadeOut(.18);this.currentAnimation=name;this.model.userData.currentAnimation=name;
+  }
+  hear(event,playerHidden=false){
+    if(!this.enabled||this.state==='stunned'||this.state==='weaponSearch'||this.state==='searchWeapon')return false;
+    const profile=PROFILE[event.difficulty]||PROFILE.medium;
+    const distance=this.model.position.distanceTo(event.position);
+    let range=event.radius*profile.hear;
+    const blocked=this.world.wallOcclusion(this.model.position.clone().add(new THREE.Vector3(0,1.1,0)),event.position.clone().add(new THREE.Vector3(0,.2,0)));
+    if(blocked)range*=.48;
+    if(playerHidden&&event.kind==='footstep')range*=.6;
+    const playerSound=['footstep','trap','pickup','switch','puzzle','machine','small','player','drop'].includes(event.kind);
+    let repeatedDecoy=false;
+    if(event.kind==='decoy'&&event.sourceId){const previous=this.decoyMemory.get(event.sourceId);const count=previous&&event.time-previous.time<35?previous.count+1:1;repeatedDecoy=count>1;this.decoyMemory.set(event.sourceId,{time:event.time,count});if(count===2)range*=.72;else if(count>=3)range*=.43;}
+    if(distance>range)return false;
+    const repeated=this.lastHeard&&this.lastHeard.distanceTo(event.position)<1.1&&event.time-this.lastHeardAt<9;
+    this.lastHeard=event.position.clone();this.lastHeardAt=event.time;this.target=event.position.clone();this.playerWasHeard=playerSound;this.lastHeardWasPlayer=playerSound;
+    this.searchUntil=event.time+(repeatedDecoy?2.8:repeated?4.2:7.5);this.searchStep=0;
+    if(this.weaponRemoved)return false;
+    this.state=playerSound&&distance<11&&event.radius>12?'chase':'investigate';
+    this.notify(this.state==='chase'?'SHE HEARD YOU. MOVE.':'A SOUND ECHOES THROUGH THE HOUSE.');
+    return true;
+  }
+  stun(seconds){if(!this.enabled||this.weaponRemoved)return;this.state='stunned';this._setAnimation('knockout');this.stunRemaining=seconds;this.wakeAlerted=false;this.target=null;this.audio.sting();this.notify('SHE IS UNCONSCIOUS. MOVE QUICKLY.');}
+  removeWeapon(){if(!this.enabled||this.state!=='stunned'||this.weaponRemoved)return false;this.weaponRemoved=true;this.weaponCarried=true;this.weaponPosition.copy(this.model.position);this.weaponSearchElapsed=0;this.weaponSearchMinimum=12+Math.random()*4;this.searchUntil=Infinity;this.notify('THE WEAPON IS GONE. SHE IS STILL UNCONSCIOUS.');return true;}
+  returnWeapon(position){this.weaponPosition.copy(position);this.weaponCarried=false;this.weaponRemoved=true;this.weaponSearchElapsed=0;this.weaponSearchMinimum=12+Math.random()*4;this.state='weaponSearch';this.searchUntil=Infinity;this.notify('SHE HEARD HER WEAPON HIT THE FLOOR.');}
+  _moveTo(target,speed,dt){
+    const pos=this.model.position;
+    for(const door of this.world.interactables){if(door.kind==='door'&&!door.open&&Math.hypot(door.position.x-pos.x,door.position.z-pos.z)<1.45){door.openDoor();this.audio.creak();this.notify('A LOCKED DOOR CREAKS OPEN SOMEWHERE NEAR YOU.');}}
+    const delta=target.clone().sub(pos);delta.y=0;const distance=delta.length();if(distance<.22)return true;delta.normalize();
+    const nextX=pos.x+delta.x*speed*dt,nextZ=pos.z+delta.z*speed*dt;
+    let moved=false;
+    if(this.world.canMove(nextX,pos.z,.36)){pos.x=nextX;moved=true;}
+    if(this.world.canMove(pos.x,nextZ,.36)){pos.z=nextZ;moved=true;}
+    if(!moved){const side=new THREE.Vector3(-delta.z,0,delta.x);for(const sign of [1,-1]){const sx=pos.x+side.x*speed*dt*sign,sz=pos.z+side.z*speed*dt*sign;if(this.world.canMove(sx,sz,.36)){pos.x=sx;pos.z=sz;moved=true;break;}}}
+    const desiredYaw=Math.atan2(-delta.x,-delta.z);let diff=((desiredYaw-this.model.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;this.model.rotation.y+=diff*Math.min(1,dt*4.2);
+    this.model.position.y=.09+Math.sin(performance.now()*.0017)*.055;return distance<.9;
+  }
+  _chooseSearchPoint(){
+    const base=this.lastHeard||this.model.position;const a=this.searchStep*2.399;const r=1.5+this.searchStep%4*1.05;this.searchStep++;return new THREE.Vector3(base.x+Math.cos(a)*r,0,base.z+Math.sin(a)*r);
+  }
+  update(dt,game){
+    if(!this.enabled||!this.model)return;
+    this.model.userData.animationMixer?.update(dt);
+    this.catchCooldown=Math.max(0,this.catchCooldown-dt);
+    if(this.state==='stunned'){
+      this._setAnimation('knockout');
+      this.stunRemaining-=dt;this.model.position.y=Math.sin(performance.now()*.004)*.015;
+      if(this.stunRemaining>0&&this.stunRemaining<=12&&!this.wakeAlerted){this.wakeAlerted=true;this.audio.alert();this.notify('SHE IS WAKING UP!');}
+      if(this.stunRemaining<=0){this.wakeAlerted=false;if(this.weaponRemoved){this.state='weaponSearch';this.weaponSearchElapsed=0;this._setAnimation('yell');this.audio.alert();this.notify('SHE IS AWAKE — BUT SHE HAS NO WEAPON.');}else{this.state='patrol';this._setAnimation('idle');this.notify('SHE IS AWAKE.');}}
+      return;
+    }
+    if(this.state==='weaponSearch'){
+      this.weaponSearchElapsed+=dt;
+      const target=this.weaponPosition.clone();target.x+=Math.sin(this.weaponSearchElapsed*.7)*1.4;target.z+=Math.cos(this.weaponSearchElapsed*.55)*1.4;
+      const speed=.65+(game.day-1)*.08;this._moveTo(target,speed,dt);
+      if(!this.weaponCarried&&this.weaponSearchElapsed>this.weaponSearchMinimum&&this.model.position.distanceTo(this.weaponPosition)<1.35){this.weaponRemoved=false;this.state='patrol';this._setAnimation('idle');if(this.world.grannyWeapon){this.world.grannyWeapon.mesh.visible=false;this.world.grannyWeapon.active=false;}game.onGrannyRecoveredWeapon?.(this.weaponPosition);this.notify('SHE FOUND HER WEAPON. RUN.');this.audio.sting();}
+      this.caneTimer-=dt;if(this.caneTimer<=0){this.caneTimer=4.5+Math.random()*3;this.audio.caneTap();}
+      return;
+    }
+    const profile=PROFILE[game.difficulty]||PROFILE.medium;
+    const dayBoost=(game.day-1)*.14;
+    const baseSpeed=1.05*profile.speed+dayBoost;
+    this.caneTimer-=dt;
+    if(this.caneTimer<=0){this.caneTimer=4.2+Math.random()*4;this.audio.caneTap();if(Math.random()<.22)this.audio.whisper();}
+    if(this.state==='patrol'){
+      this._setAnimation('idle');
+      const target=this.waypoints[this.patrolIndex];if(this._moveTo(target,baseSpeed*.72,dt)){this.patrolIndex=(this.patrolIndex+1)%this.waypoints.length;}
+    } else if(this.state==='investigate'){
+      this._setAnimation('idle');
+      const target=this.lastHeard||this.target;if(target){this._moveTo(target,baseSpeed*1.12,dt);if(this.model.position.distanceTo(target)<1.6){this.state='search';this.searchUntil=performance.now()/1000+5.8*profile.search;this.searchStep=0;this.target=this._chooseSearchPoint();}}
+    } else if(this.state==='search'){
+      this._setAnimation('idle');
+      const now=performance.now()/1000;if(now>this.searchUntil){this.state='patrol';this.target=null;}else if(!this.target||this._moveTo(this.target,baseSpeed*.62,dt)){this.target=this._chooseSearchPoint();}
+      if(this.lastHeardWasPlayer&&!game.playerHidden&&this.model.position.distanceTo(game.player.position)<2.8&&game.lastPlayerNoiseAt>performance.now()/1000-2.2){this.state='chase';}
+      if(game.playerHidden&&game.hiddenSpot&&this.model.position.distanceTo(game.hiddenSpot.position)<1.25&&Math.random()<dt*.12*profile.search){game.onFoundHidden();}
+    } else if(this.state==='chase'){
+      this._setAnimation('scream');
+      const recentNoise=this.lastHeardWasPlayer&&performance.now()/1000-game.lastPlayerNoiseAt<5;
+      if(recentNoise&&!game.playerHidden)this.target=game.player.position.clone();
+      if(this.target)this._moveTo(this.target,baseSpeed*1.75,dt);
+      const distance=this.model.position.distanceTo(game.player.position);
+      if(!game.playerHidden&&distance<2.2&&this.catchCooldown<=0){
+        if(distance<1.5&&Math.random()<.16){this.catchCooldown=3;game.onCaught(this.model.position.clone());return;}
+        this.state='attack';this.attackRemaining=.95+Math.random()*.65;this.catchCooldown=2.2;this._setAnimation('scream');this.audio.alert();this.notify('SHE IS REACHING FOR YOU. MOVE NOW.');
+      }
+    } else if(this.state==='attack'){
+      this._setAnimation('scream');const distance=this.model.position.distanceTo(game.player.position);
+      if(game.playerHidden||distance>2.8){this.state='search';this.searchUntil=performance.now()/1000+3.5;this.target=this.lastHeard||this.model.position.clone();}
+      else{this.target=game.player.position.clone();this._moveTo(this.target,baseSpeed*1.25,dt);this.attackRemaining-=dt;if(this.attackRemaining<=0){if(this.model.position.distanceTo(game.player.position)<1.85&&!game.playerHidden){game.onCaught(this.model.position.clone());return;}this.state='chase';this.catchCooldown=1.15;}}
+    }
+  }
+  setVisible(visible){if(this.model)this.model.visible=visible;this.enabled=visible;}
+}
