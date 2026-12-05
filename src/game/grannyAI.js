@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { findPath2D } from './pathfinding.js';
 
 const PROFILE = {
   practice:{hear:0,speed:0,search:0},
@@ -9,11 +10,11 @@ const PROFILE = {
 
 export class GrannyAI {
   constructor(world,audio,notify=()=>{}) {
-    this.world=world;this.audio=audio;this.notify=notify;this.model=null;this.state='patrol';this.lastHeard=null;this.lastHeardAt=0;this.target=null;this.searchUntil=0;this.searchStep=0;this.patrolIndex=0;this.caneTimer=3;this.stunRemaining=0;this.weaponRemoved=false;this.weaponCarried=false;this.weaponSearchElapsed=0;this.weaponSearchMinimum=12;this.weaponPosition=new THREE.Vector3(4,0,1);this.searchTimer=0;this.attackRemaining=0;this.playerWasHeard=false;this.lastHeardWasPlayer=false;this.decoyMemory=new Map();this.catchCooldown=0;
+    this.world=world;this.audio=audio;this.notify=notify;this.model=null;this.state='patrol';this.lastHeard=null;this.lastHeardAt=0;this.target=null;this.searchUntil=0;this.searchStep=0;this.patrolIndex=0;this.caneTimer=3;this.stunRemaining=0;this.weaponRemoved=false;this.weaponCarried=false;this.weaponSearchElapsed=0;this.weaponSearchMinimum=12;this.weaponPosition=new THREE.Vector3(4,0,1);this.searchTimer=0;this.attackRemaining=0;this.playerWasHeard=false;this.lastHeardWasPlayer=false;this.decoyMemory=new Map();this.catchCooldown=0;this.route=null;this.routeGoal=null;this.routeEnd=null;this.routeRetryAt=0;
     this.waypoints=[new THREE.Vector3(3,0,31),new THREE.Vector3(4,0,22),new THREE.Vector3(0,0,11),new THREE.Vector3(7,0,3),new THREE.Vector3(28,0,2),new THREE.Vector3(31,0,-6),new THREE.Vector3(0,0,-4),new THREE.Vector3(0,0,-28),new THREE.Vector3(-6,0,-34),new THREE.Vector3(0,0,-18),new THREE.Vector3(-7,0,25),new THREE.Vector3(7,0,32)];
     this.enabled=false;this.currentAnimation=null;
   }
-  attach(model){this.model=model;this.enabled=true;this.model.visible=true;this.model.position.set(3,0,31);this.model.rotation.y=Math.PI;this._setAnimation('idle');}
+  attach(model){this.model=model;this.enabled=true;this.route=null;this.routeGoal=null;this.routeEnd=null;this.routeRetryAt=0;this.model.visible=true;this.model.position.set(3,0,31);this.model.rotation.y=Math.PI;this._setAnimation('idle');}
   _setAnimation(name){
     if(!this.model)return;const actions=this.model.userData.animationActions;if(!actions)return;const next=actions[name]||actions.idle;if(!next||this.currentAnimation===name)return;
     const previous=actions[this.currentAnimation];next.reset();next.enabled=true;next.setLoop(name==='knockout'?THREE.LoopOnce:THREE.LoopRepeat,name==='knockout'?1:Infinity);next.clampWhenFinished=name==='knockout';next.fadeIn(.18);next.play();if(previous&&previous!==next)previous.fadeOut(.18);this.currentAnimation=name;this.model.userData.currentAnimation=name;
@@ -43,15 +44,70 @@ export class GrannyAI {
   returnWeapon(position){this.weaponPosition.copy(position);this.weaponCarried=false;this.weaponRemoved=true;this.weaponSearchElapsed=0;this.weaponSearchMinimum=12+Math.random()*4;this.state='weaponSearch';this.searchUntil=Infinity;this.notify('SHE HEARD HER WEAPON HIT THE FLOOR.');}
   _moveTo(target,speed,dt){
     const pos=this.model.position;
-    for(const door of this.world.interactables){if(door.kind==='door'&&!door.open&&Math.hypot(door.position.x-pos.x,door.position.z-pos.z)<1.45){door.openDoor();this.audio.creak();this.notify('A LOCKED DOOR CREAKS OPEN SOMEWHERE NEAR YOU.');}}
-    const delta=target.clone().sub(pos);delta.y=0;const distance=delta.length();if(distance<.22)return true;delta.normalize();
-    const nextX=pos.x+delta.x*speed*dt,nextZ=pos.z+delta.z*speed*dt;
+    for(const door of this.world.interactables){
+      if(door.kind==='door'&&!door.open&&Math.hypot(door.position.x-pos.x,door.position.z-pos.z)<1.6){
+        door.openDoor();this.audio.creak();this.notify('A LOCKED DOOR CREAKS OPEN SOMEWHERE NEAR YOU.');
+      }
+    }
+
+    const directDistance=Math.hypot(target.x-pos.x,target.z-pos.z);
+    if(directDistance<.78){this.route=[];this.routeGoal=target.clone();this.routeEnd=target.clone();return true;}
+
+    const now=performance.now()/1000;
+    const targetMoved=!this.routeGoal||Math.hypot(target.x-this.routeGoal.x,target.z-this.routeGoal.z)>1.35;
+    if((this.route===null||targetMoved)&&now>=this.routeRetryAt){
+      const points=findPath2D(
+        {x:pos.x,z:pos.z},
+        {x:target.x,z:target.z},
+        {
+          step:1,
+          maxNodes:2600,
+          maxGoalSnap:4,
+          bounds:{minX:-46,maxX:46,minZ:-46,maxZ:46},
+          isWalkable:(x,z)=>this.world.canMoveForAI
+            ? this.world.canMoveForAI(x,z,.34)
+            : this.world.canMove(x,z,.34)
+        }
+      );
+      this.routeGoal=target.clone();
+      if(points.length){
+        this.route=points.map(point=>new THREE.Vector3(point.x,0,point.z));
+        this.routeEnd=this.route[this.route.length-1].clone();
+      }else if(directDistance<1.1){
+        this.route=[];this.routeEnd=target.clone();
+      }else{
+        this.route=null;this.routeEnd=null;
+      }
+      this.routeRetryAt=now+.65;
+    }
+
+    if(this.route===null){
+      this.model.position.y=.09+Math.sin(performance.now()*.0017)*.055;
+      return false;
+    }
+    while(this.route.length&&Math.hypot(this.route[0].x-pos.x,this.route[0].z-pos.z)<.52)this.route.shift();
+    const destination=this.route.length?this.route[0]:(this.routeEnd||target);
+    const remaining=this.routeEnd?Math.hypot(this.routeEnd.x-pos.x,this.routeEnd.z-pos.z):directDistance;
+    if(remaining<.78){
+      this.route=[];this.model.position.y=.09+Math.sin(performance.now()*.0017)*.055;return true;
+    }
+
+    const delta=new THREE.Vector3(destination.x-pos.x,0,destination.z-pos.z);
+    const distance=delta.length();
+    if(distance>.001)delta.normalize();
+    const stride=Math.min(speed*dt,distance);
+    const nextX=pos.x+delta.x*stride,nextZ=pos.z+delta.z*stride;
     let moved=false;
     if(this.world.canMove(nextX,pos.z,.36)){pos.x=nextX;moved=true;}
     if(this.world.canMove(pos.x,nextZ,.36)){pos.z=nextZ;moved=true;}
-    if(!moved){const side=new THREE.Vector3(-delta.z,0,delta.x);for(const sign of [1,-1]){const sx=pos.x+side.x*speed*dt*sign,sz=pos.z+side.z*speed*dt*sign;if(this.world.canMove(sx,sz,.36)){pos.x=sx;pos.z=sz;moved=true;break;}}}
-    const desiredYaw=Math.atan2(-delta.x,-delta.z);let diff=((desiredYaw-this.model.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;this.model.rotation.y+=diff*Math.min(1,dt*4.2);
-    this.model.position.y=.09+Math.sin(performance.now()*.0017)*.055;return distance<.9;
+    if(!moved){
+      this.route=null;this.routeRetryAt=now+.3;
+    }
+    const desiredYaw=Math.atan2(-delta.x,-delta.z);
+    let diff=((desiredYaw-this.model.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
+    this.model.rotation.y+=diff*Math.min(1,dt*4.2);
+    this.model.position.y=.09+Math.sin(performance.now()*.0017)*.055;
+    return false;
   }
   _chooseSearchPoint(){
     const base=this.lastHeard||this.model.position;const a=this.searchStep*2.399;const r=1.5+this.searchStep%4*1.05;this.searchStep++;return new THREE.Vector3(base.x+Math.cos(a)*r,0,base.z+Math.sin(a)*r);
