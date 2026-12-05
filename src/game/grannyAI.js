@@ -77,7 +77,7 @@ export class GrannyAI {
     }
     const profile=PROFILE[game.difficulty]||PROFILE.medium;
     const dayBoost=(game.day-1)*.14;
-    const baseSpeed=1.05*profile.speed+dayBoost;
+    const baseSpeed=1.45*profile.speed+dayBoost;
     this.caneTimer-=dt;
     if(this.caneTimer<=0){this.caneTimer=4.2+Math.random()*4;this.audio.caneTap();if(Math.random()<.22)this.audio.whisper();}
     if(this.state==='patrol'){
@@ -95,14 +95,13 @@ export class GrannyAI {
       this._setAnimation('scream');
       const recentNoise=this.lastHeardWasPlayer&&performance.now()/1000-game.lastPlayerNoiseAt<5;
       if(recentNoise&&!game.playerHidden)this.target=game.player.position.clone();
-      if(this.target)this._moveTo(this.target,baseSpeed*1.75,dt);
+      if(this.target)this._moveTo(this.target,baseSpeed*2.0,dt);
       const distance=this.model.position.distanceTo(game.player.position);
       if(!game.playerHidden&&distance<2.2&&this.catchCooldown<=0){
-        if(distance<1.5&&Math.random()<.16){this.catchCooldown=3;game.onCaught(this.model.position.clone());return;}
         this.state='attack';this.attackRemaining=.95+Math.random()*.65;this.catchCooldown=2.2;this._setAnimation('scream');this.audio.alert();this.notify('SHE IS REACHING FOR YOU. MOVE NOW.');
       }
     } else if(this.state==='attack'){
-      this._setAnimation('scream');const distance=this.model.position.distanceTo(game.player.position);
+      this._setAnimation('attack');const distance=this.model.position.distanceTo(game.player.position);
       if(game.playerHidden||distance>2.8){this.state='search';this.searchUntil=performance.now()/1000+3.5;this.target=this.lastHeard||this.model.position.clone();}
       else{this.target=game.player.position.clone();this._moveTo(this.target,baseSpeed*1.25,dt);this.attackRemaining-=dt;if(this.attackRemaining<=0){if(this.model.position.distanceTo(game.player.position)<1.85&&!game.playerHidden){game.onCaught(this.model.position.clone());return;}this.state='chase';this.catchCooldown=1.15;}}
     }
