@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#080707" />
+  <meta name="description" content="HUSH — THE LISTENER. A first-person sound-survival horror game." />
+  <title>HUSH — THE LISTENER</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin />
+  <link rel="stylesheet" href="./src/styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="game-canvas" aria-label="HUSH game view"></canvas>
+    <div class="film-grain"></div>
+    <div class="vignette"></div>
+    <div id="menu-screen" class="screen active">
+      <div class="menu-topline"><span>AN ORIGINAL SURVIVAL HORROR EXPERIENCE</span><span>NO ONE IS COMING</span></div>
+      <div class="menu-copy">
+        <div class="eyebrow"><i></i> THE HOUSE IS LISTENING</div>
+        <h1 class="logo">HUSH<span>—</span><em>THE LISTENER</em></h1>
+        <p class="tagline">MAKE NO SOUND. LEAVE NO TRACE.</p>
+        <div class="menu-actions">
+          <button id="start-btn" class="menu-btn primary"><span>01</span> ENTER THE HOUSE <b>↗</b></button>
+          <button id="continue-btn" class="menu-btn"><span>02</span> CONTINUE <b>↗</b></button>
+          <button id="options-btn" class="menu-btn"><span>03</span> OPTIONS <b>↗</b></button>
+          <button id="credits-btn" class="menu-btn"><span>04</span> THE CREDITS <b>↗</b></button>
+        </div>
+      </div>
+      <div class="menu-bottom"><span>HEADPHONES ARE STRONGLY RECOMMENDED</span><span>BUILD 0.1 — THE FIRST NIGHT</span></div>
+      <div class="menu-warning">SHE DOES NOT NEED TO SEE YOU.</div>
+    </div>
+
+    <div id="device-screen" class="screen modal-screen">
+      <div class="modal-card wide-card">
+        <div class="eyebrow">FIRST, CHOOSE HOW YOU WILL SURVIVE</div>
+        <h2>SELECT YOUR DEVICE</h2>
+        <p class="muted">Controls are never auto-detected. Choose the control layout you want to use.</p>
+        <div class="choice-grid">
+          <button class="choice-card" data-device="desktop"><span class="choice-icon">⌨</span><strong>DESKTOP</strong><small>Keyboard + mouse</small><span class="choice-hint">WASD · MOUSE · E · F</span></button>
+          <button class="choice-card" data-device="mobile"><span class="choice-icon">▯</span><strong>MOBILE / TOUCH</strong><small>On-screen touch controls</small><span class="choice-hint">VIRTUAL PAD · LOOK · ACTION</span></button>
+        </div>
+        <button class="text-back" data-back="menu">← BACK</button>
+      </div>
+    </div>
+
+    <div id="difficulty-screen" class="screen modal-screen">
+      <div class="modal-card wide-card">
+        <div class="eyebrow">THREE DAYS. FIFTEEN MINUTES EACH.</div>
+        <h2>HOW MUCH DO YOU TRUST YOUR EARS?</h2>
+        <div class="difficulty-list">
+          <button data-difficulty="practice"><b>00</b><span><strong>PRACTICE</strong><small>Explore and learn. No Granny. No time pressure.</small></span><i>SAFE</i></button>
+          <button data-difficulty="easy"><b>01</b><span><strong>EASY</strong><small>She hears less. Her searches are slower.</small></span><i>FORGIVING</i></button>
+          <button data-difficulty="medium"><b>02</b><span><strong>MEDIUM</strong><small>She remembers sounds and checks hiding places.</small></span><i>UNSETTLING</i></button>
+          <button data-difficulty="hard"><b>03</b><span><strong>HARD</strong><small>Sharp hearing. Faster searches. Little room for error.</small></span><i>RELENTLESS</i></button>
+        </div>
+        <button class="text-back" data-back="device">← BACK</button>
+      </div>
+    </div>
+
+    <div id="options-screen" class="screen modal-screen">
+      <div class="modal-card">
+        <div class="eyebrow">MAKE THE DARKNESS YOURS</div><h2>OPTIONS</h2>
+        <label class="setting-row"><span>MASTER AUDIO</span><input id="volume-slider" type="range" min="0" max="100" value="75"><b id="volume-value">75%</b></label>
+        <label class="setting-row"><span>RENDER QUALITY</span><select id="quality-select"><option value="low">LOW — TV / OLDER DEVICES</option><option value="standard" selected>STANDARD</option><option value="cinematic">CINEMATIC</option></select></label>
+        <label class="setting-row"><span>CAMERA SENSITIVITY</span><input id="sensitivity-slider" type="range" min="30" max="160" value="90"><b id="sensitivity-value">90%</b></label>
+        <button id="options-close" class="menu-btn primary">SAVE OPTIONS <b>↗</b></button>
+        <button class="text-back" data-back="menu">← BACK</button>
+      </div>
+    </div>
+
+    <div id="credits-screen" class="screen modal-screen">
+      <div class="modal-card">
+        <div class="eyebrow">A HOUSE BUILT FROM SILENCE</div><h2>THE CREDITS</h2>
+        <p class="credit-copy">HUSH — THE LISTENER<br><strong>Original browser survival horror</strong></p>
+        <p class="muted">An original fictional experience. No combat. No safe footsteps. Every sound is a decision.</p>
+        <p class="credit-small">3 DAYS · 5 WAYS OUT · 1 THING THAT HEARS YOU</p>
+        <button class="text-back" data-back="menu">← BACK</button>
+      </div>
+    </div>
+
+    <div id="hud" class="hud hidden">
+      <div class="hud-top"><div class="day-block"><span id="day-label">DAY 01</span><strong id="timer-label">15:00</strong></div><div class="zone-label" id="zone-label">MAIN MANSION</div><div class="hud-right"><span class="noise-indicator" id="noise-indicator">● QUIET</span><button id="pause-btn" aria-label="Pause">Ⅱ</button></div></div>
+      <div class="objective"><span>YOUR OBJECTIVE</span><strong id="objective-label">Find a way out.</strong></div>
+      <div id="interaction-hint" class="interaction-hint hidden">[E] INTERACT</div>
+      <div id="toast" class="toast hidden"></div>
+      <div class="bottom-hud"><div class="health-wrap"><span>CONDITION</span><div class="health-bar"><i id="health-fill"></i></div></div><div class="inventory-strip" id="inventory-strip"></div><div class="crosshair">+</div><div class="flashlight-label" id="flashlight-label">FLASHLIGHT: ON</div></div>
+      <div id="mobile-controls" class="mobile-controls hidden">
+        <div class="dpad"><button data-move="forward">▲</button><div><button data-move="left">◀</button><button data-move="back">▼</button><button data-move="right">▶</button></div></div>
+        <div class="touch-look" id="touch-look">LOOK</div>
+        <div class="touch-actions"><button data-action="crouch">CROUCH</button><button data-action="interact">USE</button><button data-action="run">RUN</button><button data-action="flashlight">LIGHT</button><button data-action="inventory">BAG</button></div>
+      </div>
+    </div>
+
+    <div id="pause-screen" class="screen modal-screen">
+      <div class="modal-card pause-card"><div class="eyebrow">THE HOUSE IS STILL LISTENING</div><h2>PAUSED</h2><p class="muted">Time stops while this menu is open.</p><button id="resume-btn" class="menu-btn primary">RETURN TO THE HOUSE <b>↗</b></button><button id="save-btn" class="menu-btn">SAVE MY NIGHT <b>↗</b></button><button id="pause-menu-btn" class="menu-btn">RETURN TO MAIN MENU <b>↗</b></button></div>
+    </div>
+
+    <div id="inventory-panel" class="inventory-panel hidden"><div class="panel-heading"><span>YOUR POCKETS</span><button id="inventory-close">×</button></div><div id="inventory-items" class="inventory-items"></div><p class="muted tiny">Maximum 5 items. Dropped items remain where you were caught.</p></div>
+
+    <div id="puzzle-panel" class="screen modal-screen hidden">
+      <div class="modal-card puzzle-card"><div class="eyebrow" id="puzzle-eyebrow">SOUND LABORATORY</div><h2 id="puzzle-title">THE FREQUENCY LOCK</h2><p id="puzzle-instructions" class="muted">Listen to the pattern. Repeat it in the same order.</p><div id="puzzle-controls" class="puzzle-controls"></div><div id="puzzle-feedback" class="puzzle-feedback"></div><button id="puzzle-close" class="text-back">CANCEL</button></div>
+    </div>
+
+    <div id="ending-screen" class="screen modal-screen">
+      <div class="ending-content"><div class="eyebrow">THE HOUSE HAS A NEW SECRET</div><h2 id="ending-title">GAME OVER</h2><p id="ending-copy">Your voice will never leave this mansion.</p><button id="restart-btn" class="menu-btn primary">TRY AGAIN <b>↗</b></button><button id="ending-menu-btn" class="text-back">MAIN MENU</button></div>
+    </div>
+
+    <div id="cinematic-subtitle" class="cinematic-subtitle hidden">THE HOUSE IS LISTENING.</div>
+
+    <div id="loading-screen" class="loading-screen hidden"><div class="loading-mark">HUSH</div><div class="loading-line"><i id="loading-progress"></i></div><p id="loading-copy">THE HOUSE IS WAKING UP...</p></div>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
