@@ -12,11 +12,17 @@ export class InputController {
     this.pitch = 0;
     this.pointerLocked = false;
     this.actions = { interact: false, flashlight: false, inventory: false, pause: false, crouch: false, run: false };
+    this.gamepadButtons = [];
+    this.gamepadMove = { forward: 0, strafe: 0 };
+    this.lastGamepadPoll = 0;
     this.onLook = null;
     this._bind();
   }
   setMode(mode) {
-    this.mode = mode === 'mobile' ? 'mobile' : 'desktop';
+    this.mode = mode === 'mobile' ? 'mobile' : mode === 'tv' ? 'tv' : 'desktop';
+    this.gamepadButtons = [];
+    this.gamepadMove = { forward: 0, strafe: 0 };
+    this.lastGamepadPoll = 0;
     this._clearHeldInput();
     const controls = document.getElementById('mobile-controls');
     controls?.classList.toggle('active', this.mode === 'mobile');
@@ -86,10 +92,62 @@ export class InputController {
     for (const action of Object.keys(this.actions)) this.actions[action] = false;
   }
   requestLock() { if (this.mode === 'desktop' && !this.pointerLocked) this.canvas.requestPointerLock?.(); }
+  _pollGamepad() {
+    if (this.mode !== 'tv' || typeof navigator.getGamepads !== 'function') {
+      this.gamepadMove = { forward: 0, strafe: 0 };
+      return;
+    }
+    const now = performance.now();
+    if (now - this.lastGamepadPoll < 6) return;
+    const dt = this.lastGamepadPoll ? Math.min(.05, (now - this.lastGamepadPoll) / 1000) : 1 / 60;
+    this.lastGamepadPoll = now;
+    let pad = null;
+    try { pad = Array.from(navigator.getGamepads() || []).find(item => item && item.connected) || null; }
+    catch { pad = null; }
+    if (!pad) {
+      this.gamepadMove = { forward: 0, strafe: 0 };
+      this.actions.run = false;
+      this.gamepadButtons = [];
+      return;
+    }
+    const pressed = index => Boolean(pad.buttons?.[index]?.pressed || (pad.buttons?.[index]?.value || 0) > .55);
+    const edge = (index, action) => {
+      const down = pressed(index);
+      if (down && !this.gamepadButtons[index]) this.actions[action] = action === 'crouch' ? !this.actions.crouch : true;
+      this.gamepadButtons[index] = down;
+    };
+    edge(0, 'interact');   // A / Cross
+    edge(1, 'crouch');    // B / Circle
+    edge(2, 'flashlight'); // X / Square
+    edge(3, 'inventory'); // Y / Triangle
+    edge(9, 'pause');     // Start
+    this.actions.run = pressed(5) || pressed(7); // Right bumper or right trigger
+    const axis = (index, negativeButton, positiveButton) => {
+      const raw = Number(pad.axes?.[index] || 0);
+      if (Math.abs(raw) > .18) return raw;
+      return pressed(positiveButton) ? 1 : pressed(negativeButton) ? -1 : 0;
+    };
+    const leftX = axis(0, 14, 15);
+    const leftY = axis(1, 12, 13);
+    this.gamepadMove = { forward: -leftY, strafe: leftX };
+    const dead = value => Math.abs(value) < .16 ? 0 : Math.sign(value) * ((Math.abs(value) - .16) / .84);
+    const lookX = dead(Number(pad.axes?.[2] || 0));
+    const lookY = dead(Number(pad.axes?.[3] || 0));
+    if (lookX || lookY) {
+      const scale = this.sensitivity * dt * 2.4;
+      this.yaw -= lookX * scale;
+      this.pitch -= lookY * scale * (this.invertY ? -1 : 1);
+      this.pitch = Math.max(-1.35, Math.min(1.35, this.pitch));
+      this.onLook?.(this.yaw, this.pitch);
+    }
+  }
   movement() {
-    const forward = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
-    const strafe = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
+    this._pollGamepad();
+    const keyForward = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
+    const keyStrafe = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
+    const forward = Math.max(-1, Math.min(1, keyForward + this.gamepadMove.forward));
+    const strafe = Math.max(-1, Math.min(1, keyStrafe + this.gamepadMove.strafe));
     return { forward, strafe, moving: Boolean(forward || strafe) };
   }
-  consume(name) { const value = Boolean(this.actions[name]); this.actions[name] = false; return value; }
+  consume(name) { this._pollGamepad(); const value = Boolean(this.actions[name]); this.actions[name] = false; return value; }
 }
