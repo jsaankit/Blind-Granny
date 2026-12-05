@@ -51,6 +51,7 @@ checks = {
     "weapon-search recovery delay": "weaponSearchMinimum" in ai and "weaponSearchElapsed" in ai,
     "Day 3 Grandpa ending": "_badEnding" in game and "loadGrandpa" in game,
     "manual device selection": "setDeviceMode" in game,
+    "Ctrl/C crouch and focus-loss input cleanup": "ControlLeft" in (ROOT / "src/systems/input.js").read_text(encoding="utf-8") and "_clearHeldInput" in (ROOT / "src/systems/input.js").read_text(encoding="utf-8"),
     "detailed mansion art pass": "_buildArchitecturalDetails" in world and "stained-glass window" in world,
     "lazy-loaded trap models": "loadTrapModel(t)" in game and "trapDistance<18" in game,
     "Granny attack animation binding": "grannyAttack" in (ROOT / "src/systems/assets.js").read_text(encoding="utf-8") and "['attack',ASSETS.grannyAttack]" in world,
@@ -85,7 +86,8 @@ required = [
     "src/game/grannyAI.js", "src/game/ui.js", "src/systems/assets.js",
     "src/systems/audio.js", "src/systems/input.js", "src/systems/save.js",
     "README.md", "GAMEPLAY.md", "ASSET_REGISTER.md", "LICENSE-THIRD-PARTY.md",
-    "GITHUB_SETUP.md", "vercel.json", "public/assets/README.md", "tests/serve_smoke.py"
+    "GITHUB_SETUP.md", "vercel.json", "public/assets/README.md", "tests/serve_smoke.py",
+    "tests/input_controller.mjs"
 ]
 for name in required:
     if not (ROOT / name).is_file(): fail(f"required project file missing: {name}")
