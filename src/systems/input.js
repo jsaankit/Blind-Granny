@@ -67,6 +67,7 @@ export class InputController {
       const action = button.dataset.action;
       button.addEventListener('pointerdown', e => {
         e.preventDefault();
+        button.setPointerCapture?.(e.pointerId);
         if (action === 'interact') this.actions.interact = true;
         if (action === 'flashlight') this.actions.flashlight = true;
         if (action === 'inventory') this.actions.inventory = true;
