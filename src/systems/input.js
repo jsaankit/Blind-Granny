@@ -28,7 +28,8 @@ export class InputController {
       if (e.code === 'KeyF') this.actions.flashlight = true;
       if (e.code === 'KeyI') this.actions.inventory = true;
       if (e.code === 'Escape') this.actions.pause = true;
-      if (e.code === 'KeyC') this.actions.crouch = true;
+      if (e.code === 'ControlLeft' || e.code === 'ControlRight') this.actions.crouch = true;
+      if (e.code === 'KeyC' && !this.keys.has('ControlLeft') && !this.keys.has('ControlRight')) this.actions.crouch = true;
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.actions.run = true;
     });
     window.addEventListener('keyup', e => {
@@ -36,6 +37,8 @@ export class InputController {
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.actions.run = false;
     });
     document.addEventListener('pointerlockchange', () => { this.pointerLocked = document.pointerLockElement === this.canvas; });
+    window.addEventListener('blur', () => this._clearHeldInput());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this._clearHeldInput(); });
     window.addEventListener('mousemove', e => {
       if (this.mode !== 'desktop' || !this.pointerLocked) return;
       this.yaw -= e.movementX * 0.0022 * this.sensitivity;
@@ -72,6 +75,11 @@ export class InputController {
       });
       ['pointerup','pointercancel','lostpointercapture'].forEach(type => button.addEventListener(type, () => { if (action === 'run') this.actions.run = false; }));
     });
+  }
+  _clearHeldInput() {
+    this.keys.clear();
+    this.touches.clear();
+    for (const action of Object.keys(this.actions)) this.actions[action] = false;
   }
   requestLock() { if (this.mode === 'desktop' && !this.pointerLocked) this.canvas.requestPointerLock?.(); }
   movement() {
