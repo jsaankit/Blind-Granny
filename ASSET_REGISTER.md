@@ -15,10 +15,10 @@ The game loads a small selection of individual FBX/GLB files on demand from the 
 | `Thriller Idle.fbx` | Alternate idle | Available, not currently selected |
 | `Left Turn 90.fbx`, `Right Turn 90.fbx`, `Turning 180.fbx` | Turn clips | Available; procedural AI turning is used |
 | `Walking.fbx` | Locomotion clip | Deliberately not used; Granny glides |
-| `Standing Melee Attack Downward.fbx` | Attack clip | Not used for player combat; game has no combat loop |
+| `Standing Melee Attack Downward.fbx` | Granny attack wind-up animation | Registered and loaded as optional Granny attack clip; runtime compatibility not verified |
 | `001grandpa-rigged.fbx` | Grandpa in Day 3 ending | Lazy-load URL configured; runtime import not verified |
 | `Carrying.fbx`, `Carrying Turn.fbx` | Grandpa cinematic | Optional animation URLs configured |
-| `Being Carried.fbx`, `Laying.fbx`, `Stand Up.fbx` | Player ending poses | Not yet bound to a real third-person player model |
+| `Being Carried.fbx` | Third-person player being dragged in Day 3 ending | Lazy-loaded for final cinematic; runtime render/rig compatibility not verified |\n| `Laying.fbx`, `Stand Up.fbx` | Optional player poses | Listed in asset library; not yet integrated |
 | `03rd_person_character.zip` | Player model archive | Not extracted/integrated |
 | `1st_person_hands.zip` | First-person hands | Not extracted/integrated; procedural hand meshes are used |
 | `bear_trap_organic_granny_nightmare.glb` | Trap prop | Lazy-load URL configured near trap; browser import not verified |
@@ -36,7 +36,7 @@ The game loads a small selection of individual FBX/GLB files on demand from the 
 - Granny FBX loads only in Easy/Medium/Hard, never in Practice.
 - Granny animation FBX files load sequentially after the main character.
 - Trap GLBs load only when the player approaches a relevant active trap.
-- Grandpa and the ritual cage load only during the Day 3 bad ending.
+- Grandpa, the carried-player FBX and ritual cage load sequentially only during the Day 3 bad ending.
 - Do not download every ZIP or every animation at game startup.
 - Keep the user's original asset repository unchanged. Add optimized, extracted, license-cleared copies to this repository only after reviewing their exact license and import quality.
 
