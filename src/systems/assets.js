@@ -15,6 +15,7 @@ export const ASSETS = Object.freeze({
   grannyTurnRight: `${ASSET_BASE}Right%20Turn%2090.fbx`,
   grannyTurn180: `${ASSET_BASE}Turning%20180.fbx`,
   grannyKnockout: `${ASSET_BASE}Mutant%20Dying.fbx`,
+  grannyAttack: `${ASSET_BASE}Standing%20Melee%20Attack%20Downward.fbx`,
   bearTrap: `${ASSET_BASE}bear_trap_organic_granny_nightmare.glb`,
   spikeTrap: `${ASSET_BASE}spike_trap_01.glb`,
   ritualCage: `${ASSET_BASE}rusty_dungeon_or_mortsafe_cage.glb`,
