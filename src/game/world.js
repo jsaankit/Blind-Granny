@@ -27,7 +27,7 @@ function createNoiseTexture(base, dark, seed=1) {
 
 export class MansionWorld {
   constructor(scene) {
-    this.scene=scene; this.colliders=[]; this.interactables=[]; this.rooms=[]; this.hideSpots=[]; this.granny=null; this.grandpa=null; this.grannyWeapon=null; this.traps=[]; this.lights=[]; this.loadedModels=[];
+    this.scene=scene; this.colliders=[]; this.interactables=[]; this.rooms=[]; this.hideSpots=[]; this.granny=null; this.grandpa=null; this.grannyWeapon=null; this.traps=[]; this.lights=[]; this.loadedModels=[]; this.doorPanels=new Set(); this.navWalkabilityCache=new Map();
     this.wallMat=MATERIALS.wall.clone(); this.wallMat.map=createNoiseTexture('#403a35','15,12,10',81); this.wallMat.map.repeat.set(2,2);
     this.floorMat=MATERIALS.floor.clone(); this.floorMat.map=createNoiseTexture('#302925','4,3,2',24); this.floorMat.map.repeat.set(5,5);
     this.woodMat=MATERIALS.wood.clone(); this.woodMat.map=createNoiseTexture('#35231d','4,2,1',37); this.woodMat.map.repeat.set(2,3);
@@ -227,7 +227,7 @@ export class MansionWorld {
       panel.rotation.y=axis==='z'?Math.PI*.48:Math.PI*.48;
       panel.material.color.set(0x17100e);
     }};
-    this.interactables.push(obj);return obj;}
+    this.doorPanels.add(panel);this.interactables.push(obj);return obj;}
   _addItem(id,name,description,x,y,z){const g=new THREE.Group();const core=new THREE.Mesh(new THREE.BoxGeometry(.28,.12,.2),new THREE.MeshStandardMaterial({color:id.includes('key')?0x98733c:0x848477,metalness:.65,roughness:.38,emissive:0x26140c}));const glow=new THREE.PointLight(0xc58f5c,.14,2.2);g.add(core,glow);g.position.set(x,y+.45,z);g.userData.baseY=g.position.y;this.scene.add(g);const obj={id,name,description,kind:'item',position:g.position,mesh:g,active:true};this.interactables.push(obj);return obj;}
   _addPuzzle(id,name,type,x,y,z,description){const mesh=this.box(`${name} panel`,x,1.25,z,1.25,1.6,.5,MATERIALS.metal,true);const obj={id,name,kind:'puzzle',puzzleType:type,description,position:mesh.position,mesh};this.interactables.push(obj);return obj;}
   _addDevice(id,name,x,y,z,duration,requiredItem){const mesh=this.box(`${name} device`,x,1.15,z,1.1,1.4,.65,MATERIALS.metal,true);const lamp=this.box(`${name} signal`,x,1.95,z-.35,.16,.12,.08,new THREE.MeshStandardMaterial({color:0x8f1b20,emissive:0x6e0000,emissiveIntensity:1.3}),false);const obj={id,name,kind:'device',duration,requiredItem,position:mesh.position,mesh,lamp};this.interactables.push(obj);return obj;}
@@ -345,6 +345,19 @@ export class MansionWorld {
   }
   getInteractable(playerPos,yaw){let best=null,bestScore=Infinity;const dir=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));for(const o of this.interactables){if(o.active===false||o.mesh?.visible===false)continue;const p=o.position.clone();p.y=playerPos.y;const delta=p.clone().sub(playerPos);const distance=delta.length();if(distance>2.65)continue;const dot=dir.dot(delta.normalize());if(dot<.25)continue;const score=distance+(1-dot)*1.3;if(score<bestScore){best=o;bestScore=score;}}return best;}
   canMove(x,z,radius=.34){const candidate=new THREE.Box3(new THREE.Vector3(x-radius,.05,z-radius),new THREE.Vector3(x+radius,1.75,z+radius));for(const mesh of this.colliders){if(!mesh.visible)continue;const box=new THREE.Box3().setFromObject(mesh);if(box.max.y<0.12||box.min.y>1.82)continue;if(candidate.intersectsBox(box))return false;}return true;}
+  canMoveForAI(x,z,radius=.34){
+    const cacheKey=`${x.toFixed(2)}:${z.toFixed(2)}:${radius.toFixed(2)}`;
+    if(this.navWalkabilityCache.has(cacheKey))return this.navWalkabilityCache.get(cacheKey);
+    const candidate=new THREE.Box3(new THREE.Vector3(x-radius,.05,z-radius),new THREE.Vector3(x+radius,1.75,z+radius));
+    let blocked=false;
+    for(const mesh of this.colliders){
+      if(this.doorPanels.has(mesh)||!mesh.visible)continue;
+      const box=new THREE.Box3().setFromObject(mesh);
+      if(box.max.y<0.12||box.min.y>1.82)continue;
+      if(candidate.intersectsBox(box)){blocked=true;break;}
+    }
+    const clear=!blocked;this.navWalkabilityCache.set(cacheKey,clear);return clear;
+  }
   wallOcclusion(from,to){const dir=to.clone().sub(from),distance=dir.length();dir.normalize();const ray=new THREE.Raycaster(from,dir,0,distance);const hits=ray.intersectObjects(this.colliders,false);return hits.length>0;}
   getZone(x,z){let best='MAIN MANSION',min=Infinity;for(const r of this.rooms){const d=Math.hypot(x-r.x,z-r.z);if(Math.abs(x-r.x)<r.w/2+3&&Math.abs(z-r.z)<r.d/2+3&&d<min){best=r.label;min=d;}}if(z< -13&&z>-19)best='LIBRARY CONNECTOR';if(x>13&&x<18&&Math.abs(z)<4)best='LABORATORY CONNECTOR';if(z>13&&z<18&&Math.abs(x)<4)best='AUDITORIUM CONNECTOR';return best.toUpperCase();}
   animate(dt,time){
