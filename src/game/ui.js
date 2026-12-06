@@ -3,7 +3,7 @@ import { SaveSystem } from '../systems/save.js';
 const byId=id=>document.getElementById(id);
 export class GameUI {
   constructor(){this.activeScreen='menu';this.toastTimer=null;this.lastPuzzleInput=0;this.puzzlePress=null;this.puzzleClose=null;this.pendingContinue=false;this._bindGlobal();}
-  bind(game){this.game=game;this.setSubtitles(game.showSubtitles);}
+  bind(game){this.game=game;this.setSubtitles(game.showSubtitles);this.setSubtitleLanguage(game.subtitleLanguage);}
   _bindGlobal(){
     document.querySelectorAll('[data-back]').forEach(b=>b.addEventListener('click',()=>this.showScreen(b.dataset.back)));
     byId('start-btn').addEventListener('click',()=>{this.game.audio.unlock();this.pendingContinue=false;this.showScreen('device');});
@@ -24,7 +24,7 @@ export class GameUI {
     byId('inventory-close').addEventListener('click',()=>this.toggleInventory(false));
     byId('options-close').addEventListener('click',()=>this.showScreen('menu'));
     byId('options-defaults').addEventListener('click',()=>{this.game.resetSettings();this.syncOptions();});
-    for(const id of ['volume-slider','quality-select','sensitivity-slider','brightness-slider','fov-slider','flashlight-slider','invert-look','camera-bob','film-grain-toggle','crosshair-toggle','subtitles-toggle']){
+    for(const id of ['volume-slider','quality-select','sensitivity-slider','brightness-slider','fov-slider','flashlight-slider','invert-look','camera-bob','film-grain-toggle','crosshair-toggle','subtitles-toggle','subtitle-language']){
       const el=byId(id);el.addEventListener(id==='quality-select'||el.type==='checkbox'?'change':'input',()=>this.applyOptions());
     }
     byId('puzzle-close').addEventListener('click',()=>this.puzzleClose?.());
@@ -35,7 +35,7 @@ export class GameUI {
   showOptions(){this.syncOptions();this.showScreen('options');}
   syncOptions(){
     if(!this.game)return;const s=this.game.getOptions();
-    for(const [id,value] of Object.entries({'volume-slider':s.volume,'quality-select':s.quality,'sensitivity-slider':s.sensitivity,'brightness-slider':s.brightness,'fov-slider':s.fov,'flashlight-slider':s.flashlight,'invert-look':s.invertLook,'camera-bob':s.cameraBob,'film-grain-toggle':s.filmGrain,'crosshair-toggle':s.crosshair,'subtitles-toggle':s.subtitles})){
+    for(const [id,value] of Object.entries({'volume-slider':s.volume,'quality-select':s.quality,'sensitivity-slider':s.sensitivity,'brightness-slider':s.brightness,'fov-slider':s.fov,'flashlight-slider':s.flashlight,'invert-look':s.invertLook,'camera-bob':s.cameraBob,'film-grain-toggle':s.filmGrain,'crosshair-toggle':s.crosshair,'subtitles-toggle':s.subtitles,'subtitle-language':s.subtitleLanguage||'en'})){
       const el=byId(id);if(el.type==='checkbox')el.checked=Boolean(value);else el.value=value;
     }
     this.updateOptionLabels();
@@ -47,10 +47,20 @@ export class GameUI {
   }
   applyOptions(){
     const value=id=>byId(id).value,checked=id=>byId(id).checked;
-    this.game.setOptions({volume:Number(value('volume-slider')),quality:value('quality-select'),sensitivity:Number(value('sensitivity-slider')),brightness:Number(value('brightness-slider')),fov:Number(value('fov-slider')),flashlight:Number(value('flashlight-slider')),invertLook:checked('invert-look'),cameraBob:checked('camera-bob'),filmGrain:checked('film-grain-toggle'),crosshair:checked('crosshair-toggle'),subtitles:checked('subtitles-toggle')});
+    this.game.setOptions({volume:Number(value('volume-slider')),quality:value('quality-select'),sensitivity:Number(value('sensitivity-slider')),brightness:Number(value('brightness-slider')),fov:Number(value('fov-slider')),flashlight:Number(value('flashlight-slider')),invertLook:checked('invert-look'),cameraBob:checked('camera-bob'),filmGrain:checked('film-grain-toggle'),crosshair:checked('crosshair-toggle'),subtitles:checked('subtitles-toggle'),subtitleLanguage:byId('subtitle-language').value});
     this.updateOptionLabels();
   }
   setSubtitles(enabled){this.subtitlesEnabled=Boolean(enabled);if(!this.subtitlesEnabled)this.hideCinematic();}
+  setSubtitleLanguage(language){this.subtitleLanguage=language==='hi'?'hi':'en';}
+  _subtitleText(text){
+    if(this.subtitleLanguage!=='hi')return text;
+    const hindi={
+      'BAHUT DER KAR DI... AB ISE MERE PAAS LE AAO.':'बहुत देर कर दी... अब इसे मेरे पास ले आओ।',
+      'GRANDPA DRAGS YOU TOWARD THE LOWER FLOOR...':'दादाजी तुम्हें नीचे की मंज़िल की ओर घसीट रहे हैं...',
+      'THE BELL RINGS BENEATH THE HOUSE...':'घर के नीचे घंटी बजती है...'
+    };
+    return hindi[text]||text;
+  }
   showScreen(id){document.querySelectorAll('#menu-screen,#device-screen,#difficulty-screen,#options-screen,#credits-screen,#guide-screen,#reset-screen').forEach(el=>el.classList.remove('active'));byId(`${id}-screen`)?.classList.add('active');this.activeScreen=id;}
   showMenu(){this.hidePause();this.hidePuzzle();byId('hud').classList.add('hidden');byId('ending-screen').classList.remove('active');this.showScreen('menu');this.refreshContinue();}
   showHUD(){document.querySelectorAll('#menu-screen,#device-screen,#difficulty-screen,#options-screen,#credits-screen,#guide-screen,#reset-screen,#pause-screen,#ending-screen').forEach(el=>el.classList.remove('active'));byId('hud').classList.remove('hidden');byId('continue-btn').disabled=!SaveSystem.read();this.activeScreen='game';}
@@ -60,8 +70,8 @@ export class GameUI {
   showLoading(copy,progress){byId('loading-screen').classList.remove('hidden');byId('loading-copy').textContent=copy;byId('loading-progress').style.width=`${Math.max(0,Math.min(1,progress))*100}%`;}
   hideLoading(){byId('loading-screen').classList.add('hidden');}
   showFatal(title,copy){this.showEnding(false,title,copy);byId('restart-btn').disabled=true;byId('ending-menu-btn').disabled=true;}
-  showCinematic(text){const el=byId('cinematic-subtitle');if(!this.subtitlesEnabled){el.classList.add('hidden');return;}el.textContent=text;el.classList.remove('hidden');}
-  setCinematicText(text){const el=byId('cinematic-subtitle');if(el&&this.subtitlesEnabled)el.textContent=text;}
+  showCinematic(text){const el=byId('cinematic-subtitle');if(!this.subtitlesEnabled){el.classList.add('hidden');return;}el.textContent=this._subtitleText(text);el.classList.remove('hidden');}
+  setCinematicText(text){const el=byId('cinematic-subtitle');if(el&&this.subtitlesEnabled)el.textContent=this._subtitleText(text);}
   hideCinematic(){byId('cinematic-subtitle')?.classList.add('hidden');}
   showEnding(success,title,copy){byId('hud').classList.add('hidden');byId('ending-title').textContent=success?title:`GAME OVER — ${title}`;byId('ending-copy').textContent=copy;byId('ending-screen').classList.add('active');this.activeScreen='ending';}
   toast(message,duration=1800){const el=byId('toast');el.textContent=message;el.classList.remove('hidden');clearTimeout(this.toastTimer);this.toastTimer=setTimeout(()=>el.classList.add('hidden'),duration);}
