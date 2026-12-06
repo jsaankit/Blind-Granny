@@ -12,7 +12,10 @@ function toArrayBuffer(bytes) {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
 }
 function parseGLB(loader, bytes) {
-  return new Promise((resolve, reject) => loader.parse(toArrayBuffer(bytes), '', resolve, reject));
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Optional modular GLB parse timed out after 25 seconds')), 25000);
+    loader.parse(toArrayBuffer(bytes), '', value => { clearTimeout(timeout); resolve(value); }, error => { clearTimeout(timeout); reject(error); });
+  });
 }
 function clearProceduralHands(group) {
   for (const child of [...group.children]) {
@@ -49,16 +52,19 @@ async function loadFirstPersonHands(game) {
   if (!fbxBytes) throw new Error('FPS Arms.fbx was not found in the hands archive');
 
   const textureUrls = new Map();
+  const normaliseTextureName = value => {
+    let name = value;
+    try { name = decodeURIComponent(name); } catch {}
+    return name.replace(/\\/g, '/').split('/').pop().replace(/\\s+/g, '_').toLowerCase();
+  };
   for (const [path, bytes] of Object.entries(files)) {
     if (!path.toLowerCase().endsWith('.png')) continue;
-    const name = path.split('/').pop().toLowerCase();
+    const name = normaliseTextureName(path);
     textureUrls.set(name, URL.createObjectURL(new Blob([bytes], { type: 'image/png' })));
   }
   const manager = new THREE.LoadingManager();
   manager.setURLModifier(url => {
-    let name = url;
-    try { name = decodeURIComponent(url); } catch {}
-    name = name.replace(/\\/g, '/').split('/').pop().toLowerCase();
+    const name = normaliseTextureName(url);
     return textureUrls.get(name) || url;
   });
   let resolveTextures;
@@ -107,14 +113,15 @@ async function loadModularInterior(world) {
       if (!response.ok) throw new Error(`Modular mansion archive HTTP ${response.status}`);
       const { unzipSync } = await getUnzip();
       const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+      console.info('HUSH assets: modular interior archive extracted');
       const loader = new GLTFLoader();
       const archBytes = files['geometry/archWood.glb'];
       const carpetBytes = files['geometry/floorCarpet.glb'];
       if (!archBytes || !carpetBytes) throw new Error('Required modular interior GLB files are missing');
-      const [archGltf, carpetGltf] = await Promise.all([
-        parseGLB(loader, archBytes),
-        parseGLB(loader, carpetBytes)
-      ]);
+      const archGltf = await parseGLB(loader, archBytes);
+      console.info('HUSH assets: wooden doorway arch parsed');
+      const carpetGltf = await parseGLB(loader, carpetBytes);
+      console.info('HUSH assets: modular carpet parsed');
       const arches = [
         { x: 0, z: -12.15, rotation: 0 },
         { x: 0, z: 12.15, rotation: Math.PI },
@@ -146,6 +153,7 @@ async function loadModularInterior(world) {
         world.loadedModels.push(model);
       }
       world.modularInteriorReady = true;
+      console.info('HUSH assets: modular mansion details installed');
       return true;
     } catch (error) {
       console.warn('Optional modular mansion details unavailable; keeping the procedural environment.', error);
