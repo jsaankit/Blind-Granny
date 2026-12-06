@@ -25,7 +25,7 @@ export class GameUI {
     byId('options-close').addEventListener('click',()=>this.showScreen('menu'));
     byId('options-defaults').addEventListener('click',()=>{this.game.resetSettings();this.syncOptions();});
     for(const id of ['volume-slider','quality-select','sensitivity-slider','brightness-slider','fov-slider','flashlight-slider','invert-look','camera-bob','film-grain-toggle','crosshair-toggle','subtitles-toggle','subtitle-language']){
-      const el=byId(id);el.addEventListener(id==='quality-select'||el.type==='checkbox'?'change':'input',()=>this.applyOptions());
+      const el=byId(id);el.addEventListener(id==='quality-select'||id==='subtitle-language'||el.type==='checkbox'?'change':'input',()=>this.applyOptions());
     }
     byId('puzzle-close').addEventListener('click',()=>this.puzzleClose?.());
     byId('restart-btn').addEventListener('click',()=>this.game.restart());
