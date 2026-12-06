@@ -35,6 +35,7 @@ export class HushGame {
     this.filmGrain=savedSettings.filmGrain!==false;
     this.showCrosshair=savedSettings.crosshair!==false;
     this.showSubtitles=savedSettings.subtitles!==false;
+    this.subtitleLanguage=savedSettings.subtitleLanguage==='hi'?'hi':'en';
     this.input.sensitivity=this.sensitivity;this.input.invertY=this.invertLook;this.audio.setVolume(this.userVolume);
     this.interactionScanTimer=0;this.lastRenderAt=0;this.renderInterval=1000/45;
     this.clock=new THREE.Clock(); this.elapsed=0; this._initRenderer(); this._bindInput(); this._createMenuScene(); this.clock.start(); this._animate();
@@ -250,7 +251,7 @@ export class HushGame {
   pause(){if(this.mode!=='playing')return;this.mode='paused';this.running=false;document.exitPointerLock?.();this.ui.showPause();this.save(false);}
   resume(){if(this.mode!=='paused')return;this.mode='playing';this.running=true;this.clock.start();this.audio.resume();this.ui.hidePause();if(this.controlMode==='desktop')this.input.requestLock();}
   save(showToast=true){if(!this.world||!['playing','paused','puzzle'].includes(this.mode))return;const worldState={openDoors:this.world.interactables.filter(o=>o.kind==='door'&&o.open).map(o=>o.id),spentTraps:this.world.traps.filter(o=>o.active&&!o.armed).map(o=>o.id),usedDevices:this.world.interactables.filter(o=>o.kind==='device'&&o.used).map(o=>o.id)};const ok=SaveSystem.write({day:this.day,remaining:this.remaining,health:this.health,inventory:this.inventory,collectedItems:this.collectedItems,flags:this.flags,worldState,player:{x:this.player.position.x,z:this.player.position.z},droppedItems:this.droppedItems,difficulty:this.difficulty,controlMode:this.controlMode});if(showToast)this.ui.toast(ok?'NIGHT SAVED.':'SAVE FAILED — STORAGE MAY BE FULL.',1500);this.ui.refreshContinue();return ok;}
-  getOptions(){return{volume:Math.round(this.userVolume*100),quality:this.quality,sensitivity:Math.round(this.sensitivity*100),brightness:this.brightness,fov:this.fov,flashlight:this.flashlightPower,invertLook:this.invertLook,cameraBob:this.cameraBob,filmGrain:this.filmGrain,crosshair:this.showCrosshair,subtitles:this.showSubtitles};}
+  getOptions(){return{volume:Math.round(this.userVolume*100),quality:this.quality,sensitivity:Math.round(this.sensitivity*100),brightness:this.brightness,fov:this.fov,flashlight:this.flashlightPower,invertLook:this.invertLook,cameraBob:this.cameraBob,filmGrain:this.filmGrain,crosshair:this.showCrosshair,subtitles:this.showSubtitles,subtitleLanguage:this.subtitleLanguage};}
   setOptions(options={}){
     const previousQuality=this.quality;
     if(options.volume!=null){this.userVolume=Math.max(0,Math.min(100,Number(options.volume)))/100;this.audio.setVolume(this.userVolume);}
@@ -264,11 +265,12 @@ export class HushGame {
     if(options.filmGrain!=null)this.filmGrain=Boolean(options.filmGrain);
     if(options.crosshair!=null)this.showCrosshair=Boolean(options.crosshair);
     if(options.subtitles!=null){this.showSubtitles=Boolean(options.subtitles);this.ui.setSubtitles?.(this.showSubtitles);}
+    if(options.subtitleLanguage!=null){this.subtitleLanguage=options.subtitleLanguage==='hi'?'hi':'en';this.ui.setSubtitleLanguage?.(this.subtitleLanguage);}
     if(previousQuality!==this.quality)this._quality();
     else{this.renderer.toneMappingExposure=.86*(this.brightness/100);document.getElementById('game-root')?.classList.toggle('no-grain',!this.filmGrain);document.getElementById('hud')?.classList.toggle('hide-crosshair',!this.showCrosshair);}
-    SaveSystem.writeSettings({volume:this.userVolume*100,quality:this.quality,sensitivity:this.sensitivity*100,brightness:this.brightness,fov:this.fov,flashlight:this.flashlightPower,invertLook:this.invertLook,cameraBob:this.cameraBob,filmGrain:this.filmGrain,crosshair:this.showCrosshair,subtitles:this.showSubtitles});
+    SaveSystem.writeSettings({volume:this.userVolume*100,quality:this.quality,sensitivity:this.sensitivity*100,brightness:this.brightness,fov:this.fov,flashlight:this.flashlightPower,invertLook:this.invertLook,cameraBob:this.cameraBob,filmGrain:this.filmGrain,crosshair:this.showCrosshair,subtitles:this.showSubtitles,subtitleLanguage:this.subtitleLanguage});
   }
-  resetSettings(){this.setOptions({volume:75,quality:'standard',sensitivity:90,brightness:145,fov:78,flashlight:145,invertLook:false,cameraBob:true,filmGrain:true,crosshair:true,subtitles:true});}
+  resetSettings(){this.setOptions({volume:75,quality:'standard',sensitivity:90,brightness:145,fov:78,flashlight:145,invertLook:false,cameraBob:true,filmGrain:true,crosshair:true,subtitles:true,subtitleLanguage:'en'});}
   testAudio(){this.audio.unlock();this.audio.preview();this.ui.toast('SOUND TEST — ADJUST YOUR VOLUME.',1700);}
   returnToMenu(){this.save(false);this.mode='menu';this.running=false;document.exitPointerLock?.();this._disposeScene(this.scene);this.scene=null;this.world=null;this.ai=null;this.ui.showMenu();this._createMenuScene();}
   restart(){SaveSystem.clear();this.mode='menu';this.running=false;this._disposeScene(this.scene);this.scene=null;this.world=null;this.ai=null;this.ui.showMenu();this._createMenuScene();}
