@@ -55,7 +55,7 @@ async function loadFirstPersonHands(game) {
   const normaliseTextureName = value => {
     let name = value;
     try { name = decodeURIComponent(name); } catch {}
-    return name.replace(/\\/g, '/').split('/').pop().replace(/\\s+/g, '_').toLowerCase();
+    return name.replace(/\\/g, '/').split('/').pop().replace(/\s+/g, '_').toLowerCase();
   };
   for (const [path, bytes] of Object.entries(files)) {
     if (!path.toLowerCase().endsWith('.png')) continue;
