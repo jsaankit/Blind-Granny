@@ -31,7 +31,7 @@ button,input,select{font:inherit}button{cursor:pointer;color:inherit}
 .modal-card:before{content:"";position:absolute;top:-1px;left:34px;width:64px;height:2px;background:var(--red2);box-shadow:0 0 18px var(--red2)}
 .wide-card{width:min(730px,100%)}.modal-card h2,.ending-content h2{font:800 clamp(29px,5vw,47px)/.98 'Barlow Condensed',sans-serif;letter-spacing:.035em;margin:17px 0 12px}
 .muted{font-size:12px;color:var(--muted);line-height:1.7}
-.choice-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:26px 0 18px}
+.choice-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:26px 0 18px}
 .choice-card{min-height:175px;background:rgba(255,255,255,.025);border:1px solid var(--line);text-align:left;padding:18px;display:flex;flex-direction:column;gap:8px;transition:.18s}
 .choice-card:hover,.choice-card:focus{border-color:var(--red2);background:rgba(130,18,20,.15)}
 .choice-icon{font:34px 'Barlow Condensed';color:#c72b30}.choice-card strong{font:700 19px 'Barlow Condensed';letter-spacing:.12em}.choice-card small{color:#a7a09a;font-size:11px}
@@ -105,7 +105,7 @@ html,body,#game-root{overflow:hidden;overscroll-behavior:none}
 .options-footer .menu-btn{width:170px;height:40px}
 .guide-card{width:min(760px,96vw);padding:24px 28px 18px;max-height:calc(100dvh - 20px)}
 .guide-card h2{margin:9px 0 14px}
-.guide-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.guide-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .guide-panel{border:1px solid var(--line);background:rgba(255,255,255,.025);padding:13px 16px}
 .guide-panel h3{margin:0 0 8px;color:#d17a76;font:700 16px 'Barlow Condensed';letter-spacing:.15em}
 .guide-panel p{margin:5px 0;color:#bcb2a8;font-size:11px}
@@ -134,7 +134,7 @@ html,body,#game-root{overflow:hidden;overscroll-behavior:none}
   .options-live-note{font-size:8px;margin:5px 0}
   .options-footer .menu-btn{width:50%;height:36px}
   .guide-card{padding:15px 13px 12px}
-  .guide-grid{gap:6px}
+  .guide-grid{grid-template-columns:1fr;gap:6px}
   .guide-panel{padding:9px}
   .guide-panel p{font-size:9px;margin:4px 0}
   .guide-panel b{min-width:68px;font-size:8px}

@@ -24,7 +24,7 @@ export class HushGame {
     this.player={position:new THREE.Vector3(0,0,6),height:1.66}; this.playerMotion=new PlayerMotion(); this.simAccumulator=0; this.footstepDistance=0; this.playerHidden=false; this.hiddenSpot=null;
     this.crouched=false; this.slowed=0; this.noiseLevel=0; this.lastPlayerNoiseAt=0; this.lastFootstep=0;
     const savedSettings=SaveSystem.settings();
-    this.quality=savedSettings.quality||'low';
+    this.quality=savedSettings.quality||'standard';
     this.sensitivity=Number(savedSettings.sensitivity??90)/100;
     this.userVolume=Number(savedSettings.volume??75)/100;
     this.brightness=Number(savedSettings.brightness??145);
@@ -35,6 +35,7 @@ export class HushGame {
     this.filmGrain=savedSettings.filmGrain!==false;
     this.showCrosshair=savedSettings.crosshair!==false;
     this.showSubtitles=savedSettings.subtitles!==false;
+    this.subtitleLanguage=savedSettings.subtitleLanguage==='hi'?'hi':'en';
     this.input.sensitivity=this.sensitivity;this.input.invertY=this.invertLook;this.audio.setVolume(this.userVolume);
     this.interactionScanTimer=0;this.lastRenderAt=0;this.renderInterval=1000/45;
     this.clock=new THREE.Clock(); this.elapsed=0; this._initRenderer(); this._bindInput(); this._createMenuScene(); this.clock.start(); this._animate();
@@ -83,7 +84,7 @@ export class HushGame {
     const dustGeo=new THREE.BufferGeometry(),count=240,points=new Float32Array(count*3);for(let i=0;i<count;i++){points[i*3]=(Math.random()-.5)*48;points[i*3+1]=Math.random()*20;points[i*3+2]=-Math.random()*40;}dustGeo.setAttribute('position',new THREE.BufferAttribute(points,3));const dust=new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0x9d8c81,size:.045,transparent:true,opacity:.35,depthWrite:false}));scene.add(dust);
     this.menuScene=scene;this.menuCamera=camera;this.menuShadow=shadow;this.menuCloak=cloak;this.menuLights=lights;this.menuDust=dust;this.menuTime=0;this.figureAt=10+Math.random()*12;this.figureBack=0;this.nextCane=12;
   }
-  setDeviceMode(mode){this.controlMode=mode==='mobile'?'mobile':'desktop';this.input.setMode(this.controlMode);}
+  setDeviceMode(mode){this.controlMode=mode==='mobile'?'mobile':mode==='tv'?'tv':'desktop';this.input.setMode(this.controlMode);if(this.controlMode==='tv')this.ui.toast('TV MODE READY. CONNECT A GAMEPAD, THEN USE THE LEFT STICK TO MOVE.',2400);}
   async startNew(difficulty='medium'){
     this.audio.unlock();this.audio.resume();this.difficulty=difficulty;this.day=1;this.remaining=DAY_LENGTH;this.health=100;this.inventory=[];this.collectedItems=[];this.droppedItems=[];this.flags={librarySolved:false,tunnelDrained:false,frequencySolved:false,powerRestored:false};this.playerHidden=false;this.hiddenSpot=null;
     this._beginWorld();this.mode='loading';this.ui.showLoading('THE HOUSE IS WAKING UP...',.1);await this._loadRequiredAssets();this.mode='playing';this.running=true;
@@ -244,13 +245,13 @@ export class HushGame {
     this.ui.showCinematic('BAHUT DER KAR DI... AB ISE MERE PAAS LE AAO.');
     const pathEnd=new THREE.Vector3(0,0,15.2),cameraOffset=new THREE.Vector3(3.8,2.9,4.8),fromCamera=startPosition.clone().add(cameraOffset),start=performance.now();
     this.camera.position.copy(fromCamera);this.camera.lookAt(victim.position.x,1,victim.position.z);
-    await new Promise(resolve=>{let last=start;const step=now=>{const dt=Math.min(.05,(now-last)/1000);last=now;const t=Math.min(1,(now-start)/9200),ease=t*t*(3-2*t);const current=startPosition.clone().lerp(pathEnd,ease);victim.position.copy(current);grandpa.position.set(current.x+1.15,0,current.z+.7);grandpa.rotation.y=Math.PI+(t>.55?Math.sin((t-.55)*Math.PI)*.25:0);const desiredCamera=current.clone().add(cameraOffset);this.camera.position.lerp(desiredCamera,Math.min(1,dt*2.6));this.camera.lookAt(current.x,.95,current.z);grandpa.userData.animationMixer?.update(dt);victim.userData.animationMixer?.update(dt);cage.visible=t>.58;if(t>.28&&t<.34)this.ui.setCinematicText('GRANDPA DRAGS YOU TOWARD THE LOWER FLOOR...');if(t>.67)this.ui.setCinematicText('THE BELL RINGS BENEATH THE HOUSE...');if(t<1)requestAnimationFrame(step);else resolve();};requestAnimationFrame(step);});
+    await new Promise(resolve=>{let last=start;const step=now=>{const dt=Math.min(.05,(now-last)/1000);last=now;const t=Math.min(1,(now-start)/9200),ease=t*t*(3-2*t);const current=startPosition.clone().lerp(pathEnd,ease);victim.position.copy(current);grandpa.position.set(current.x+1.15,0,current.z+.7);grandpa.rotation.y=Math.PI+(t>.55?Math.sin((t-.55)*Math.PI)*.25:0);const desiredCamera=current.clone().add(cameraOffset);this.camera.position.lerp(desiredCamera,Math.min(1,dt*2.6));this.camera.lookAt(current.x,.95,current.z);grandpa.userData.animationMixer?.update(dt);victim.userData.animationMixer?.update(dt);if(t>.56&&!grandpa.userData.turnStarted&&grandpa.userData.animationActions?.carryingTurn){const turn=grandpa.userData.animationActions.carryingTurn;grandpa.userData.animationActions.carrying?.fadeOut(.18);turn.reset();turn.setLoop(THREE.LoopOnce,1);turn.clampWhenFinished=true;turn.fadeIn(.18).play();grandpa.userData.turnStarted=true;}cage.visible=t>.58;if(t>.28&&t<.34)this.ui.setCinematicText('GRANDPA DRAGS YOU TOWARD THE LOWER FLOOR...');if(t>.67)this.ui.setCinematicText('THE BELL RINGS BENEATH THE HOUSE...');if(t<1)requestAnimationFrame(step);else resolve();};requestAnimationFrame(step);});
     this.ui.hideCinematic();this.ui.showEnding(false,'YOU BECAME THE NEXT VOICE','Your voice will never leave this mansion.');SaveSystem.clear();
   }
   pause(){if(this.mode!=='playing')return;this.mode='paused';this.running=false;document.exitPointerLock?.();this.ui.showPause();this.save(false);}
   resume(){if(this.mode!=='paused')return;this.mode='playing';this.running=true;this.clock.start();this.audio.resume();this.ui.hidePause();if(this.controlMode==='desktop')this.input.requestLock();}
   save(showToast=true){if(!this.world||!['playing','paused','puzzle'].includes(this.mode))return;const worldState={openDoors:this.world.interactables.filter(o=>o.kind==='door'&&o.open).map(o=>o.id),spentTraps:this.world.traps.filter(o=>o.active&&!o.armed).map(o=>o.id),usedDevices:this.world.interactables.filter(o=>o.kind==='device'&&o.used).map(o=>o.id)};const ok=SaveSystem.write({day:this.day,remaining:this.remaining,health:this.health,inventory:this.inventory,collectedItems:this.collectedItems,flags:this.flags,worldState,player:{x:this.player.position.x,z:this.player.position.z},droppedItems:this.droppedItems,difficulty:this.difficulty,controlMode:this.controlMode});if(showToast)this.ui.toast(ok?'NIGHT SAVED.':'SAVE FAILED — STORAGE MAY BE FULL.',1500);this.ui.refreshContinue();return ok;}
-  getOptions(){return{volume:Math.round(this.userVolume*100),quality:this.quality,sensitivity:Math.round(this.sensitivity*100),brightness:this.brightness,fov:this.fov,flashlight:this.flashlightPower,invertLook:this.invertLook,cameraBob:this.cameraBob,filmGrain:this.filmGrain,crosshair:this.showCrosshair,subtitles:this.showSubtitles};}
+  getOptions(){return{volume:Math.round(this.userVolume*100),quality:this.quality,sensitivity:Math.round(this.sensitivity*100),brightness:this.brightness,fov:this.fov,flashlight:this.flashlightPower,invertLook:this.invertLook,cameraBob:this.cameraBob,filmGrain:this.filmGrain,crosshair:this.showCrosshair,subtitles:this.showSubtitles,subtitleLanguage:this.subtitleLanguage};}
   setOptions(options={}){
     const previousQuality=this.quality;
     if(options.volume!=null){this.userVolume=Math.max(0,Math.min(100,Number(options.volume)))/100;this.audio.setVolume(this.userVolume);}
@@ -264,11 +265,12 @@ export class HushGame {
     if(options.filmGrain!=null)this.filmGrain=Boolean(options.filmGrain);
     if(options.crosshair!=null)this.showCrosshair=Boolean(options.crosshair);
     if(options.subtitles!=null){this.showSubtitles=Boolean(options.subtitles);this.ui.setSubtitles?.(this.showSubtitles);}
+    if(options.subtitleLanguage!=null){this.subtitleLanguage=options.subtitleLanguage==='hi'?'hi':'en';this.ui.setSubtitleLanguage?.(this.subtitleLanguage);}
     if(previousQuality!==this.quality)this._quality();
     else{this.renderer.toneMappingExposure=.86*(this.brightness/100);document.getElementById('game-root')?.classList.toggle('no-grain',!this.filmGrain);document.getElementById('hud')?.classList.toggle('hide-crosshair',!this.showCrosshair);}
-    SaveSystem.writeSettings({volume:this.userVolume*100,quality:this.quality,sensitivity:this.sensitivity*100,brightness:this.brightness,fov:this.fov,flashlight:this.flashlightPower,invertLook:this.invertLook,cameraBob:this.cameraBob,filmGrain:this.filmGrain,crosshair:this.showCrosshair,subtitles:this.showSubtitles});
+    SaveSystem.writeSettings({volume:this.userVolume*100,quality:this.quality,sensitivity:this.sensitivity*100,brightness:this.brightness,fov:this.fov,flashlight:this.flashlightPower,invertLook:this.invertLook,cameraBob:this.cameraBob,filmGrain:this.filmGrain,crosshair:this.showCrosshair,subtitles:this.showSubtitles,subtitleLanguage:this.subtitleLanguage});
   }
-  resetSettings(){this.setOptions({volume:75,quality:'standard',sensitivity:90,brightness:145,fov:78,flashlight:145,invertLook:false,cameraBob:true,filmGrain:true,crosshair:true,subtitles:true});}
+  resetSettings(){this.setOptions({volume:75,quality:'standard',sensitivity:90,brightness:145,fov:78,flashlight:145,invertLook:false,cameraBob:true,filmGrain:true,crosshair:true,subtitles:true,subtitleLanguage:'en'});}
   testAudio(){this.audio.unlock();this.audio.preview();this.ui.toast('SOUND TEST — ADJUST YOUR VOLUME.',1700);}
   returnToMenu(){this.save(false);this.mode='menu';this.running=false;document.exitPointerLock?.();this._disposeScene(this.scene);this.scene=null;this.world=null;this.ai=null;this.ui.showMenu();this._createMenuScene();}
   restart(){SaveSystem.clear();this.mode='menu';this.running=false;this._disposeScene(this.scene);this.scene=null;this.world=null;this.ai=null;this.ui.showMenu();this._createMenuScene();}
