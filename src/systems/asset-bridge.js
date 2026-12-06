@@ -63,7 +63,7 @@ async function loadFirstPersonHands(game) {
   });
   let resolveTextures;
   const textureLoad = new Promise(resolve => { resolveTextures = resolve; });
-  manager.onLoad = () => resolveTextures();
+  manager.onLoad = () => { for (const url of textureUrls.values()) URL.revokeObjectURL(url); resolveTextures(); };
   manager.onError = url => console.warn('Optional first-person texture failed:', url);
   const loader = new FBXLoader(manager);
   const model = loader.parse(toArrayBuffer(fbxBytes), '');
@@ -89,8 +89,6 @@ async function loadFirstPersonHands(game) {
       material.needsUpdate = true;
     }
   });
-  for (const url of textureUrls.values()) URL.revokeObjectURL(url);
-
   if (!game.hands) throw new Error('First-person hand anchor was not created');
   clearProceduralHands(game.hands);
   model.position.y -= 0.43;
@@ -279,10 +277,18 @@ export function installHushAssetBridge(game) {
       game.ui.showLoading('ADDING REAL HORROR SOUND EFFECTS...', .32);
       await loadSoundAssets(game);
       if (game.controlMode === 'desktop' && game.quality !== 'low') {
-        game.ui.showLoading('EQUIPPING FIRST-PERSON ARMS...', .62);
-        await loadFirstPersonHands(game);
-        game.ui.showLoading('RESTORING MODULAR MANSION DETAILS...', .84);
-        await loadModularInterior(game.world);
+        try {
+          game.ui.showLoading('EQUIPPING FIRST-PERSON ARMS...', .62);
+          await loadFirstPersonHands(game);
+        } catch (error) {
+          console.warn('First-person arms could not be installed; procedural hands remain active.', error);
+        }
+        try {
+          game.ui.showLoading('RESTORING MODULAR MANSION DETAILS...', .84);
+          await loadModularInterior(game.world);
+        } catch (error) {
+          console.warn('Modular mansion details could not be installed; procedural environment remains active.', error);
+        }
       }
     } catch (error) {
       console.warn('Optional asset enhancement failed; original game assets remain active.', error);
