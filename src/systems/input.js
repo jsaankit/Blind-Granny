@@ -113,7 +113,7 @@ export class InputController {
     const pressed = index => Boolean(pad.buttons?.[index]?.pressed || (pad.buttons?.[index]?.value || 0) > .55);
     const edge = (index, action) => {
       const down = pressed(index);
-      if (down && !this.gamepadButtons[index]) this.actions[action] = action === 'crouch' ? !this.actions.crouch : true;
+      if (down && !this.gamepadButtons[index]) this.actions[action] = true;
       this.gamepadButtons[index] = down;
     };
     edge(0, 'interact');   // A / Cross
